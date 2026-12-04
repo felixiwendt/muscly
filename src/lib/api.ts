@@ -239,34 +239,39 @@ export async function deleteSet(id: string) {
   must(await db().from("workout_sets").delete().eq("id", id));
 }
 
-/** Arbeitssätze des letzten abgeschlossenen Trainings mit dieser Übung (ohne das laufende). */
-export async function lastSets(exerciseId: string, excludeWorkoutId?: string): Promise<LastSet[]> {
+/**
+ * Verlauf einer Übung für die Vorbefüllung (ohne das laufende Training):
+ * Arbeitssätze aus dem letzten Training und das zuletzt benutzte Aufwärmgewicht.
+ */
+export async function exerciseHistory(
+  exerciseId: string,
+  excludeWorkoutId?: string,
+): Promise<{ last: LastSet[]; warmupWeight: number | null }> {
   const rows = must(
     await db()
       .from("workout_exercises")
       .select("id, workouts!inner(id, started_at), workout_sets(set_number, weight_kg, reps, is_warmup)")
       .eq("exercise_id", exerciseId)
-      .neq("workout_id", excludeWorkoutId ?? "00000000-0000-0000-0000-000000000000")
-      .order("started_at", { referencedTable: "workouts", ascending: false }),
+      .neq("workout_id", excludeWorkoutId ?? "00000000-0000-0000-0000-000000000000"),
   ) as unknown as {
     workouts: { id: string; started_at: string };
     workout_sets: { set_number: number; weight_kg: number; reps: number; is_warmup: boolean }[];
   }[];
-  const withSets = rows
-    .map((r) => ({ ...r, sets: r.workout_sets.filter((s) => !s.is_warmup) }))
-    .filter((r) => r.sets.length > 0)
-    .sort((a, b) => b.workouts.started_at.localeCompare(a.workouts.started_at));
-  const last = withSets[0];
-  if (!last) return [];
-  return last.sets
+  rows.sort((a, b) => b.workouts.started_at.localeCompare(a.workouts.started_at));
+
+  const warm = rows.flatMap((r) => r.workout_sets.filter((s) => s.is_warmup && Number(s.weight_kg) > 0))[0];
+  const lastRow = rows.find((r) => r.workout_sets.some((s) => !s.is_warmup));
+  const last = (lastRow?.workout_sets ?? [])
+    .filter((s) => !s.is_warmup)
     .sort((a, b) => a.set_number - b.set_number)
     .map((s) => ({
       exercise_id: exerciseId,
-      workout_started_at: last.workouts.started_at,
+      workout_started_at: lastRow!.workouts.started_at,
       set_number: s.set_number,
       weight_kg: Number(s.weight_kg),
       reps: s.reps,
     }));
+  return { last, warmupWeight: warm ? Number(warm.weight_kg) : null };
 }
 
 // ---------------------------------------------------------------- Fortschritt
@@ -305,15 +310,3 @@ export async function workingSetsByWorkout(exerciseId: string) {
   return map;
 }
 
-export async function getTarget(planDayId: string | null, exerciseId: string) {
-  if (!planDayId) return null;
-  const rows = must(
-    await db()
-      .from("plan_day_exercises")
-      .select("target_sets, target_reps_min, target_reps_max")
-      .eq("plan_day_id", planDayId)
-      .eq("exercise_id", exerciseId)
-      .limit(1),
-  ) as Pick<PlanDayExercise, "target_sets" | "target_reps_min" | "target_reps_max">[];
-  return rows[0] ?? null;
-}
