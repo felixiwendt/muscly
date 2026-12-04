@@ -1,31 +1,136 @@
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { MuscleIcon } from "@/components/muscle-icon";
+import { Button, Card, Chevron, Empty, ErrorBox, Loading, PageHeader, SectionTitle } from "@/components/ui";
+import { getRunningWorkout, listExercises, listPlans, recentWorkouts, startWorkout } from "@/lib/api";
+import { duration, longDate } from "@/lib/format";
+import { useData } from "@/lib/use-data";
+import { useNow } from "@/lib/use-now";
 
 export default function Home() {
+  const router = useRouter();
+  const { data, error } = useData(async () => {
+    const [plans, running, recent, exercises] = await Promise.all([
+      listPlans(),
+      getRunningWorkout(),
+      recentWorkouts(5),
+      listExercises(),
+    ]);
+    return { plan: plans.find((p) => p.is_active) ?? plans[0], running, recent, exercises };
+  }, []);
+  const [starting, setStarting] = useState<string | null>(null);
+  const now = useNow(data?.running ? 1000 : 60_000);
+
+  if (error) return <ErrorBox error={error} />;
+  if (!data) return <Loading />;
+  const { plan, running, recent, exercises } = data;
+  const exById = new Map(exercises.map((e) => [e.id, e]));
+
   return (
-    <div className="flex flex-col gap-8">
-      <header className="pt-4">
-        <p className="text-sm text-muted">Muscly</p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight">Bereit fürs Training?</h1>
-      </header>
+    <div>
+      <PageHeader kicker={now ? longDate(new Date(now).toISOString()) : undefined} title={running ? "Training läuft" : "Bereit?"} />
 
-      <button
-        type="button"
-        disabled
-        className="h-16 w-full rounded-2xl bg-accent text-lg font-semibold text-background active:scale-[0.98] transition disabled:opacity-60"
-      >
-        Training starten
-      </button>
+      {running && (
+        <Link href="/training">
+          <Card className="flex items-center justify-between border-accent/40 bg-accent/10 p-5">
+            <div>
+              <p className="text-sm text-muted">Aktuelles Training</p>
+              <p className="text-xl font-semibold">{running.name}</p>
+            </div>
+            <span className="font-mono text-2xl font-bold tabular-nums text-accent">
+              {duration(now - new Date(running.started_at).getTime())}
+            </span>
+          </Card>
+        </Link>
+      )}
 
-      <section>
-        <h2 className="mb-3 text-sm font-medium text-muted">Letzte Trainings</h2>
-        <div className="rounded-2xl border border-border bg-surface p-5 text-sm text-muted">
-          Noch keine Trainings erfasst.
+      <SectionTitle action={plan && <Link href={`/plaene/${plan.id}`} className="text-xs text-muted">Bearbeiten</Link>}>
+        {plan ? plan.name : "Trainingstage"}
+      </SectionTitle>
+      {!plan ? (
+        <Empty>
+          Noch kein Trainingsplan.{" "}
+          <Link href="/plaene" className="font-medium text-accent">
+            Plan erstellen
+          </Link>
+        </Empty>
+      ) : plan.plan_days.length === 0 ? (
+        <Empty>Dieser Plan hat noch keine Trainingstage.</Empty>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {plan.plan_days.map((day) => {
+            const last = recent.find((w) => w.plan_day_id === day.id);
+            const muscles = [...new Set(day.plan_day_exercises.map((x) => exById.get(x.exercise_id)?.muscle_group_id).filter(Boolean))] as string[];
+            return (
+              <Card key={day.id} className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-lg font-semibold">{day.name}</p>
+                    <p className="text-xs text-muted">
+                      {day.plan_day_exercises.length} Übungen
+                      {last && ` · zuletzt ${longDate(last.started_at)}`}
+                    </p>
+                  </div>
+                  <div className="flex -space-x-1.5">
+                    {muscles.slice(0, 4).map((m) => (
+                      <MuscleIcon key={m} id={m} size={26} />
+                    ))}
+                  </div>
+                </div>
+                {!running && day.plan_day_exercises.length === 0 && (
+                  <Link href={`/plaene/${plan.id}`} className="mt-3 block text-sm font-medium text-accent">
+                    + Übungen hinzufügen
+                  </Link>
+                )}
+                {!running && day.plan_day_exercises.length > 0 && (
+                  <Button
+                    className="mt-4 w-full"
+                    disabled={!!starting}
+                    onClick={async () => {
+                      setStarting(day.id);
+                      try {
+                        await startWorkout(day);
+                        router.push("/training");
+                      } catch (e) {
+                        alert(e instanceof Error ? e.message : String(e));
+                        setStarting(null);
+                      }
+                    }}
+                  >
+                    {starting === day.id ? "Startet …" : "Training starten"}
+                  </Button>
+                )}
+              </Card>
+            );
+          })}
         </div>
-      </section>
+      )}
 
-      <p className="text-xs text-muted">
-        Supabase: {isSupabaseConfigured ? "verbunden" : "noch nicht konfiguriert"}
-      </p>
+      {recent.length > 0 && (
+        <>
+          <SectionTitle>Letzte Trainings</SectionTitle>
+          <Card className="divide-y divide-border">
+            {recent.map((w) => {
+              const sets = w.workout_exercises.flatMap((e) => e.workout_sets).filter((s) => !s.is_warmup);
+              const mins = w.ended_at ? Math.round((+new Date(w.ended_at) - +new Date(w.started_at)) / 60000) : 0;
+              return (
+                <Link key={w.id} href={`/training/verlauf/${w.id}`} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div>
+                    <p className="font-medium">{w.name}</p>
+                    <p className="text-xs text-muted">
+                      {longDate(w.started_at)} · {mins} min · {sets.length} Sätze
+                    </p>
+                  </div>
+                  <Chevron />
+                </Link>
+              );
+            })}
+          </Card>
+        </>
+      )}
     </div>
   );
 }

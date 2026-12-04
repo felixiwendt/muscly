@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
+import { AuthGate } from "@/components/auth-gate";
 import { BottomNav } from "@/components/bottom-nav";
 import "./globals.css";
 
@@ -30,10 +32,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="de" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
-        <main className="flex-1 mx-auto w-full max-w-md px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-28">
-          {children}
-        </main>
-        <BottomNav />
+        <AuthGate>
+          <main className="flex-1 mx-auto w-full max-w-md px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-40">
+            {children}
+          </main>
+          <Suspense>
+            <BottomNav />
+          </Suspense>
+        </AuthGate>
       </body>
     </html>
   );
