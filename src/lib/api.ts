@@ -311,10 +311,9 @@ export async function workingSetsByWorkout(exerciseId: string) {
 }
 
 
-/** Startzeiten aller Trainings ab `since` (für den Kalender). */
-export async function workoutDates(since: Date): Promise<string[]> {
-  const rows = must(
-    await db().from("workouts").select("started_at").gte("started_at", since.toISOString()).order("started_at"),
-  ) as { started_at: string }[];
-  return rows.map((r) => r.started_at);
+/** Alle Trainings ab `since` (für den Kalender). */
+export async function workoutDates(since: Date) {
+  return must(
+    await db().from("workouts").select("id, started_at, ended_at").gte("started_at", since.toISOString()).order("started_at"),
+  ) as { id: string; started_at: string; ended_at: string | null }[];
 }

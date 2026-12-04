@@ -48,10 +48,6 @@ export default function Home() {
         </Link>
       )}
 
-      <div className={running ? "mt-4" : ""}>
-        <TrainingCalendar />
-      </div>
-
       <SectionTitle action={plan && <Link href={`/plaene/${plan.id}`} className="text-xs text-muted">Bearbeiten</Link>}>
         {plan ? plan.name : "Trainingstage"}
       </SectionTitle>
@@ -115,6 +111,10 @@ export default function Home() {
           })}
         </div>
       )}
+
+      <div className="mt-7">
+        <TrainingCalendar />
+      </div>
 
       {recent.length > 0 && (
         <>

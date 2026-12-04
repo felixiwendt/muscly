@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { workoutDates } from "@/lib/api";
 import { useData } from "@/lib/use-data";
 import { Card } from "./ui";
@@ -17,8 +18,12 @@ export function TrainingCalendar() {
     today.setHours(0, 0, 0, 0);
     const monday = new Date(today);
     monday.setDate(today.getDate() - ((today.getDay() + 6) % 7) - 21);
-    const dates = await workoutDates(monday);
-    return { today, monday, trained: new Set(dates.map((d) => dayKey(new Date(d)))) };
+    // pro Tag das letzte Training (später gestartete überschreiben frühere)
+    const trained = new Map<string, string>();
+    for (const w of await workoutDates(monday)) {
+      trained.set(dayKey(new Date(w.started_at)), w.ended_at ? `/training/verlauf/${w.id}` : "/training");
+    }
+    return { today, monday, trained };
   }, []);
 
   if (!data) return <Card className="h-[184px] animate-pulse" />;
@@ -47,17 +52,18 @@ export function TrainingCalendar() {
           </span>
         ))}
         {days.map((d) => {
-          const on = trained.has(dayKey(d));
+          const href = trained.get(dayKey(d));
           const isToday = d.getTime() === today.getTime();
           const future = d > today;
-          return (
-            <span
-              key={d.toISOString()}
-              title={d.toLocaleDateString("de-DE")}
-              className={`grid aspect-square place-items-center rounded-lg font-mono text-xs tabular-nums ${
-                on ? "bg-accent font-bold text-background" : future ? "text-muted/30" : "bg-background text-muted"
-              } ${isToday ? "ring-2 ring-foreground/70" : ""}`}
-            >
+          const cls = `grid aspect-square place-items-center rounded-lg font-mono text-xs tabular-nums ${
+            href ? "bg-accent font-bold text-background active:scale-95 transition" : future ? "text-muted/30" : "bg-background text-muted"
+          } ${isToday ? "ring-2 ring-foreground/70" : ""}`;
+          return href ? (
+            <Link key={d.toISOString()} href={href} className={cls} aria-label={`Training am ${d.toLocaleDateString("de-DE")}`}>
+              {d.getDate()}
+            </Link>
+          ) : (
+            <span key={d.toISOString()} className={cls}>
               {d.getDate()}
             </span>
           );
