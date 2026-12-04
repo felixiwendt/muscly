@@ -19,7 +19,7 @@ export function WorkoutBanner({ pathname }: { pathname: string }) {
     if (userId) getRunningWorkout().then(setWorkout, () => setWorkout(null));
   }, [pathname, userId]);
 
-  if (!workout || pathname.startsWith("/training")) return null;
+  if (!workout || pathname === "/" || pathname.startsWith("/training")) return null;
   return (
     <Link
       href="/training"

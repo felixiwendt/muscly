@@ -121,7 +121,7 @@ export function ExerciseSession() {
   // ------------------------------------------------ Satz läuft
   if (phase?.step === "running") {
     return (
-      <div className="flex min-h-[calc(100dvh-14rem)] flex-col">
+      <div className="flex min-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-9rem)] flex-col">
         <PageHeader kicker={ex.name} title={phase.warmup ? "Aufwärmen" : `Satz ${nextNo}`} />
         <div className="flex flex-1 flex-col items-center justify-center gap-2">
           {phase.weight !== undefined && (

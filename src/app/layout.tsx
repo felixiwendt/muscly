@@ -31,11 +31,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="de" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">
+      <body className="fixed inset-0 flex flex-col overflow-hidden">
+        {/* Deckt die Statusleiste ab, damit beim Scrollen nichts darunter durchläuft. */}
+        <div className="h-[env(safe-area-inset-top)] shrink-0 bg-background" />
         <AuthGate>
-          <main className="flex-1 mx-auto w-full max-w-md px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-40">
-            {children}
-          </main>
+          <div id="scroller" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <main className="mx-auto w-full max-w-md px-5 pt-3 pb-10">{children}</main>
+          </div>
           <Suspense>
             <BottomNav />
           </Suspense>

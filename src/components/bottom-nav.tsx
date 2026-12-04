@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 import { WorkoutBanner } from "./workout-banner";
 
 const icon = (d: string) => (
@@ -20,8 +21,13 @@ const items = [
 export function BottomNav() {
   const pathname = usePathname();
 
+  // Der Inhalt scrollt in #scroller, nicht im Fenster: bei Seitenwechsel nach oben.
+  useEffect(() => {
+    document.getElementById("scroller")?.scrollTo(0, 0);
+  }, [pathname]);
+
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/90 backdrop-blur pb-[env(safe-area-inset-bottom)]">
+    <nav className="shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
       <WorkoutBanner pathname={pathname} />
       <ul className="mx-auto grid max-w-md grid-cols-4">
         {items.map((item) => {

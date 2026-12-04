@@ -11,6 +11,25 @@ import { Button, Input } from "./ui";
 export function AuthGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
 
+  // iOS (Home-Bildschirm-App) schiebt nach dem Schließen der Tastatur manchmal die ganze
+  // Seite nach oben und lässt sie dort. Das Fenster selbst scrollt in dieser App nie,
+  // also setzen wir es zurück, sobald kein Eingabefeld mehr aktiv ist.
+  useEffect(() => {
+    const reset = () =>
+      setTimeout(() => {
+        const a = document.activeElement;
+        if (!(a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) && (window.scrollY || window.scrollX)) {
+          window.scrollTo(0, 0);
+        }
+      }, 120);
+    document.addEventListener("focusout", reset);
+    window.visualViewport?.addEventListener("resize", reset);
+    return () => {
+      document.removeEventListener("focusout", reset);
+      window.visualViewport?.removeEventListener("resize", reset);
+    };
+  }, []);
+
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     const supabase = createClient();
@@ -26,7 +45,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   // laden ihre Daten aber erst, wenn ein Nutzer angemeldet ist.
   return (
     <AuthContext.Provider value={session === undefined ? undefined : (session?.user.id ?? null)}>
-      <div hidden={!session} className="contents">
+      <div hidden={!session} className="contents [&[hidden]]:hidden">
         {children}
       </div>
       {session === null && <Login />}
