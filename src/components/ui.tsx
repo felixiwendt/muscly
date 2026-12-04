@@ -205,22 +205,25 @@ export function Stepper({
         </button>
       </div>
       {weightSteps && (
-        <div className="mt-2 flex justify-center gap-1">
-          {WEIGHT_STEPS.map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => {
-                setChosen(st);
-                localStorage.setItem(STEP_KEY, String(st));
-              }}
-              className={`h-7 rounded-full px-3 font-mono text-xs tabular-nums ${
-                st === chosen ? "bg-foreground text-background" : "text-muted"
-              }`}
-            >
-              ±{fmt(st)}
-            </button>
-          ))}
+        <div className="mt-3 flex items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.15em] text-muted">Schritt</span>
+          <div className="grid flex-1 grid-cols-3 gap-1 rounded-xl bg-background p-1">
+            {WEIGHT_STEPS.map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => {
+                  setChosen(st);
+                  localStorage.setItem(STEP_KEY, String(st));
+                }}
+                className={`h-8 rounded-lg font-mono text-sm tabular-nums ${
+                  st === chosen ? "bg-foreground font-semibold text-background" : "text-muted"
+                }`}
+              >
+                {fmt(st)} kg
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>
