@@ -39,14 +39,14 @@ export function ExerciseProgress() {
         <div className="flex flex-col gap-4">
           <Card className="p-4">
             <LineChart
-              title={`Ø Wdh pro Satz · ${kg(blockWeight)} kg`}
+              title={`Ø Wdh bei ${kg(blockWeight)} kg`}
               unit="Wdh"
               points={block.map((s) => {
                 const reps = repsAt(s.workout_id, s.top_weight_kg);
                 return {
                   label: shortDate(s.started_at),
                   value: Math.round((reps.reduce((a, b) => a + b, 0) / Math.max(1, reps.length)) * 10) / 10,
-                  detail: `${reps.join(" · ")} (Σ ${reps.reduce((a, b) => a + b, 0)})`,
+                  detail: reps.join(" · "),
                 };
               })}
             />

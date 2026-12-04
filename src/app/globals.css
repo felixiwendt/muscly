@@ -31,3 +31,15 @@ body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
   overscroll-behavior-y: none;
 }
+
+/*
+ * Home-Bildschirm-App auf dem iPhone: "inset: 0" endet dort um die Höhe der
+ * Statusleiste zu früh, unter der Tab-Leiste bleibt ein leerer Streifen.
+ * 100vh ist im Standalone-Modus die volle Bildschirmhöhe.
+ */
+@media (display-mode: standalone) {
+  body {
+    bottom: auto !important;
+    height: 100vh;
+  }
+}
