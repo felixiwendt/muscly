@@ -79,6 +79,9 @@ export default function PlansPage() {
               setBusy(true);
               const p = await createPlan(name.trim(), days);
               router.push(`/plaene/${p.id}`);
+              setOpen(false);
+              setName("");
+              setBusy(false);
             }}
           >
             Plan erstellen

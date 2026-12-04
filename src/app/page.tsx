@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { MuscleIcon } from "@/components/muscle-icon";
+import { TrainingCalendar } from "@/components/training-calendar";
 import { Button, Card, Chevron, Empty, ErrorBox, Loading, PageHeader, SectionTitle } from "@/components/ui";
 import { getRunningWorkout, listExercises, listPlans, recentWorkouts, startWorkout } from "@/lib/api";
 import { duration, longDate } from "@/lib/format";
@@ -46,6 +47,10 @@ export default function Home() {
           </Card>
         </Link>
       )}
+
+      <div className={running ? "mt-4" : ""}>
+        <TrainingCalendar />
+      </div>
 
       <SectionTitle action={plan && <Link href={`/plaene/${plan.id}`} className="text-xs text-muted">Bearbeiten</Link>}>
         {plan ? plan.name : "Trainingstage"}
@@ -94,6 +99,8 @@ export default function Home() {
                       try {
                         await startWorkout(day);
                         router.push("/training");
+                        // Next.js hält besuchte Seiten im Hintergrund am Leben: Zustand zurücksetzen.
+                        setStarting(null);
                       } catch (e) {
                         alert(e instanceof Error ? e.message : String(e));
                         setStarting(null);

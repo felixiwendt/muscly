@@ -58,6 +58,10 @@ export default function TrainingPage() {
     if (discard) await deleteWorkout(workout!.id);
     else await finishWorkout(workout!.id);
     router.push(discard ? "/" : `/training/verlauf/${workout!.id}`);
+    // Seite bleibt im Hintergrund erhalten: Dialog schließen und Buttons wieder freigeben.
+    setEnding(false);
+    setBusy(false);
+    await reload();
   }
 
   return (

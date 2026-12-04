@@ -173,6 +173,7 @@ export function PlanEditor() {
             onClick={async () => {
               await archivePlan(plan.id);
               router.push("/plaene");
+              setConfirmDelete(false);
             }}
           >
             Plan löschen

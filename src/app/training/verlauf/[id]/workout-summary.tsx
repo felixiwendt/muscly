@@ -76,6 +76,8 @@ export function WorkoutSummary() {
               setBusy(true);
               await deleteWorkout(w.id);
               router.push("/");
+              setConfirm(false);
+              setBusy(false);
             }}
           >
             Endgültig löschen
