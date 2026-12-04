@@ -1,15 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
+import { useState } from "react";
 import { MuscleIcon } from "@/components/muscle-icon";
-import { Card, ErrorBox, Loading, PageHeader } from "@/components/ui";
-import { getWorkout, listExercises } from "@/lib/api";
+import { Button, Card, ErrorBox, Loading, PageHeader, Sheet } from "@/components/ui";
+import { deleteWorkout, getWorkout, listExercises } from "@/lib/api";
 import { duration, kg, longDate } from "@/lib/format";
 import { useData } from "@/lib/use-data";
 
 export function WorkoutSummary() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
   const { data, error } = useData(async () => {
     const [w, ex] = await Promise.all([getWorkout(id), listExercises()]);
     return { w, ex: new Map(ex.map((e) => [e.id, e])) };
@@ -56,6 +60,28 @@ export function WorkoutSummary() {
           );
         })}
       </div>
+
+      <button className="mt-10 w-full text-sm text-red-400" onClick={() => setConfirm(true)}>
+        Training löschen
+      </button>
+      <Sheet open={confirm} onClose={() => setConfirm(false)} title="Training löschen?">
+        <div className="flex flex-col gap-3 pb-2">
+          <p className="text-sm text-muted">
+            Alle Sätze dieses Trainings werden gelöscht und zählen nicht mehr im Fortschritt. Deine Übungen und Pläne bleiben.
+          </p>
+          <Button
+            variant="danger"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await deleteWorkout(w.id);
+              router.push("/");
+            }}
+          >
+            Endgültig löschen
+          </Button>
+        </div>
+      </Sheet>
     </div>
   );
 }

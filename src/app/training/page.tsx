@@ -140,15 +140,14 @@ export default function TrainingPage() {
           <p className="text-sm text-muted">
             {duration(now - new Date(workout.started_at).getTime())} · {done}/{items.length} Übungen · {workingSets.length} Sätze
           </p>
-          {workingSets.length > 0 ? (
+          {workingSets.length > 0 && (
             <Button size="lg" disabled={busy} onClick={() => end(false)}>
               Speichern und beenden
             </Button>
-          ) : (
-            <Button size="lg" variant="danger" disabled={busy} onClick={() => end(true)}>
-              Ohne Sätze verwerfen
-            </Button>
           )}
+          <Button variant="danger" disabled={busy} onClick={() => end(true)}>
+            {workingSets.length > 0 ? "Verwerfen (Sätze löschen)" : "Ohne Sätze verwerfen"}
+          </Button>
           <Button variant="ghost" onClick={() => setEnding(false)}>
             Weiter trainieren
           </Button>

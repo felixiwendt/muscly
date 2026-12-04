@@ -5,7 +5,7 @@ export const MUSCLE_GROUPS = [
   { id: "shoulders", name: "Schultern", short: "Sc", color: "#F97316" },
   { id: "biceps", name: "Bizeps", short: "Bi", color: "#A855F7" },
   { id: "triceps", name: "Trizeps", short: "Tr", color: "#EC4899" },
-  { id: "forearms", name: "Unterarme", short: "Ua", color: "#78716C" },
+  { id: "forearms", name: "Unterarme", short: "Ua", color: "#A8A29E" },
   { id: "quads", name: "Quadrizeps", short: "Qu", color: "#22C55E" },
   { id: "hamstrings", name: "Beinbeuger", short: "Bb", color: "#14B8A6" },
   { id: "glutes", name: "Gesäß", short: "Gs", color: "#EAB308" },
