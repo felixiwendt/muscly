@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { MuscleIcon } from "@/components/muscle-icon";
 import { TrainingCalendar } from "@/components/training-calendar";
-import { Button, Card, Chevron, Empty, ErrorBox, Loading, PageHeader, SectionTitle } from "@/components/ui";
+import { Button, Card, Chevron, Empty, ErrorBox, Loading, SectionTitle } from "@/components/ui";
 import { getRunningWorkout, listExercises, listPlans, recentWorkouts, startWorkout } from "@/lib/api";
 import { duration, longDate } from "@/lib/format";
 import { useData } from "@/lib/use-data";
@@ -23,7 +23,7 @@ export default function Home() {
     return { plan: plans.find((p) => p.is_active) ?? plans[0], running, recent, exercises };
   }, []);
   const [starting, setStarting] = useState<string | null>(null);
-  const now = useNow(data?.running ? 1000 : 60_000);
+  const now = useNow(data?.running ? 1000 : 0);
 
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
@@ -32,11 +32,10 @@ export default function Home() {
 
   return (
     <div>
-      <PageHeader kicker={now ? longDate(new Date(now).toISOString()) : undefined} title={running ? "Training läuft" : "Bereit?"} />
 
       {running && (
         <Link href="/training">
-          <Card className="flex items-center justify-between border-accent/40 bg-accent/10 p-5">
+          <Card className="mt-4 flex items-center justify-between border-accent/40 bg-accent/10 p-5">
             <div>
               <p className="text-sm text-muted">Aktuelles Training</p>
               <p className="text-xl font-semibold">{running.name}</p>
