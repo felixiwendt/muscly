@@ -150,7 +150,7 @@ export function ExerciseSession() {
       <div>
         <PageHeader kicker={ex.name} title={`Satz ${nextNo} geschafft`} />
         <div className="flex flex-col gap-3">
-          <Stepper label="Gewicht" unit="kg" value={weight} onChange={setWeight} step={2.5} decimals />
+          <Stepper label="Gewicht" unit="kg" value={weight} onChange={setWeight} step={2.5} decimals weightSteps />
           <Stepper label="Wiederholungen" value={reps} onChange={setReps} step={1} />
         </div>
         <Button size="lg" className="mt-6 w-full" disabled={busy} onClick={saveSet}>
@@ -285,7 +285,7 @@ function WarmupSheet({ value, onClose, onSave }: { value: number; onClose: () =>
   return (
     <Sheet open onClose={onClose} title="Aufwärmgewicht">
       <div className="flex flex-col gap-3 pb-2">
-        <Stepper label="Gewicht" unit="kg" value={v} onChange={setV} step={2.5} decimals />
+        <Stepper label="Gewicht" unit="kg" value={v} onChange={setV} step={2.5} decimals weightSteps />
         <p className="text-xs text-muted">Wird beim nächsten Mal wieder vorgeschlagen.</p>
         <Button onClick={() => onSave(v)}>Übernehmen</Button>
       </div>
@@ -299,7 +299,7 @@ function EditSet({ set, onClose, onSaved }: { set: WorkoutSet; onClose: () => vo
   return (
     <Sheet open onClose={onClose} title={set.is_warmup ? "Aufwärmen bearbeiten" : "Satz bearbeiten"}>
       <div className="flex flex-col gap-3 pb-2">
-        <Stepper label="Gewicht" unit="kg" value={weight} onChange={setWeight} step={2.5} decimals />
+        <Stepper label="Gewicht" unit="kg" value={weight} onChange={setWeight} step={2.5} decimals weightSteps />
         {!set.is_warmup && <Stepper label="Wiederholungen" value={reps} onChange={setReps} step={1} />}
         <Button
           className="mt-2"

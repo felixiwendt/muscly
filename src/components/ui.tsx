@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 export function PageHeader({
   title,
@@ -137,7 +137,14 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-/** Große Zahleneingabe mit −/+ für Gewicht und Wiederholungen. */
+const WEIGHT_STEPS = [1.25, 2.5, 5];
+const STEP_KEY = "muscly.weightStep";
+
+/**
+ * Große Zahleneingabe mit −/+ für Gewicht und Wiederholungen.
+ * Man kann auch direkt tippen (z.B. 25,3 von lb-Maschinen). Bei `weightSteps`
+ * lässt sich die Schrittweite der Knöpfe wählen (1,25 / 2,5 / 5 kg), sie wird gemerkt.
+ */
 export function Stepper({
   label,
   value,
@@ -146,6 +153,7 @@ export function Stepper({
   unit,
   decimals = false,
   compact = false,
+  weightSteps = false,
 }: {
   label: string;
   value: number;
@@ -154,43 +162,67 @@ export function Stepper({
   unit?: string;
   decimals?: boolean;
   compact?: boolean;
+  weightSteps?: boolean;
 }) {
+  const [text, setText] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<number>(() => {
+    if (!weightSteps || typeof window === "undefined") return step;
+    const saved = Number(localStorage.getItem(STEP_KEY));
+    return WEIGHT_STEPS.includes(saved) ? saved : step;
+  });
+  const inc = weightSteps ? chosen : step;
   const btn = `grid shrink-0 place-items-center rounded-xl bg-background text-2xl active:scale-95 ${compact ? "h-12 w-9" : "h-14 w-14"}`;
-  const set = (v: number) => onChange(Math.max(0, Math.round(v * 100) / 100));
+  const set = (v: number) => {
+    setText(null);
+    onChange(Math.max(0, Math.round(v * 100) / 100));
+  };
+  const fmt = (v: number) => (Number.isFinite(v) ? String(v).replace(".", ",") : "");
   return (
     <div className="rounded-2xl border border-border bg-surface p-3">
       <p className="text-center text-xs font-semibold uppercase tracking-[0.18em] text-muted">{label}</p>
       <div className={`mt-1 flex items-center ${compact ? "gap-1" : "gap-2"}`}>
-        <button
-          type="button"
-          onClick={() => set(value - step)}
-          className={btn}
-          aria-label={`${label} verringern`}
-        >
+        <button type="button" onClick={() => set(value - inc)} className={btn} aria-label={`${label} verringern`}>
           −
         </button>
         <div className="flex min-w-0 flex-1 items-baseline justify-center gap-1">
           <input
             inputMode={decimals ? "decimal" : "numeric"}
-            value={Number.isFinite(value) ? String(value).replace(".", ",") : ""}
+            value={text ?? fmt(value)}
             onChange={(e) => {
-              const v = parseFloat(e.target.value.replace(",", "."));
-              onChange(Number.isFinite(v) ? v : 0);
+              const raw = e.target.value.replace(/[^\d.,]/g, "");
+              setText(raw);
+              const v = parseFloat(raw.replace(",", "."));
+              onChange(Number.isFinite(v) ? Math.max(0, v) : 0);
             }}
             onFocus={(e) => e.target.select()}
+            onBlur={() => setText(null)}
             className={`w-full min-w-0 bg-transparent text-center font-mono font-bold tabular-nums outline-none ${compact ? "text-3xl" : "text-4xl"}`}
           />
           {unit && <span className="text-sm text-muted">{unit}</span>}
         </div>
-        <button
-          type="button"
-          onClick={() => set(value + step)}
-          className={btn}
-          aria-label={`${label} erhöhen`}
-        >
+        <button type="button" onClick={() => set(value + inc)} className={btn} aria-label={`${label} erhöhen`}>
           +
         </button>
       </div>
+      {weightSteps && (
+        <div className="mt-2 flex justify-center gap-1">
+          {WEIGHT_STEPS.map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => {
+                setChosen(st);
+                localStorage.setItem(STEP_KEY, String(st));
+              }}
+              className={`h-7 rounded-full px-3 font-mono text-xs tabular-nums ${
+                st === chosen ? "bg-foreground text-background" : "text-muted"
+              }`}
+            >
+              ±{fmt(st)}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
