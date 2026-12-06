@@ -127,7 +127,7 @@ export async function addDayExercise(dayId: string, exerciseId: string, position
 
 export async function updateDayExercise(
   id: string,
-  fields: Partial<Pick<PlanDayExercise, "target_sets" | "target_reps_min" | "target_reps_max" | "position">>,
+  fields: Partial<Pick<PlanDayExercise, "target_sets" | "target_reps_min" | "target_reps_max" | "position" | "superset_with_prev">>,
 ) {
   must(await db().from("plan_day_exercises").update(fields).eq("id", id));
 }
@@ -160,6 +160,7 @@ export async function startWorkout(day: PlanDay & { plan_day_exercises: PlanDayE
     workout_id: w.id,
     exercise_id: e.exercise_id,
     position: i,
+    superset_with_prev: i > 0 && e.superset_with_prev,
   }));
   if (rows.length) must(await db().from("workout_exercises").insert(rows));
   return w;
@@ -206,6 +207,14 @@ export async function addWorkoutExercise(workoutId: string, exerciseId: string, 
 
 export async function removeWorkoutExercise(id: string) {
   must(await db().from("workout_exercises").delete().eq("id", id));
+}
+
+export async function setWorkoutSuperset(id: string, withPrev: boolean) {
+  must(await db().from("workout_exercises").update({ superset_with_prev: withPrev }).eq("id", id));
+}
+
+export async function updateExerciseNotes(id: string, notes: string) {
+  must(await db().from("exercises").update({ notes: notes.trim() || null }).eq("id", id));
 }
 
 export async function setExerciseDone(id: string, done: boolean) {
@@ -316,4 +325,41 @@ export async function workoutDates(since: Date) {
   return must(
     await db().from("workouts").select("id, started_at, ended_at").gte("started_at", since.toISOString()).order("started_at"),
   ) as { id: string; started_at: string; ended_at: string | null }[];
+}
+
+/** Volumen (kg × Wdh, ohne Aufwärmen) einer Liste von Sätzen. */
+export function volumeOf(sets: { is_warmup: boolean; weight_kg: number | string; reps: number }[]) {
+  return sets.filter((s) => !s.is_warmup).reduce((a, s) => a + Number(s.weight_kg) * s.reps, 0);
+}
+
+/**
+ * Vergleichswerte aus früheren Trainings: Volumen des letzten Trainings am selben
+ * Trainingstag und je Übung das Volumen beim letzten Mal.
+ */
+export async function previousVolumes(w: Workout) {
+  const rows = must(
+    await db()
+      .from("workouts")
+      .select("id, name, plan_day_id, started_at, workout_exercises(exercise_id, workout_sets(is_warmup, weight_kg, reps))")
+      .lt("started_at", w.started_at)
+      .not("ended_at", "is", null)
+      .order("started_at", { ascending: false })
+      .limit(40),
+  ) as {
+    id: string;
+    name: string;
+    plan_day_id: string | null;
+    started_at: string;
+    workout_exercises: { exercise_id: string; workout_sets: { is_warmup: boolean; weight_kg: number; reps: number }[] }[];
+  }[];
+  const sameDay = rows.find((r) => (w.plan_day_id ? r.plan_day_id === w.plan_day_id : r.name === w.name));
+  const total = sameDay ? volumeOf(sameDay.workout_exercises.flatMap((e) => e.workout_sets)) : null;
+  const byExercise = new Map<string, number>();
+  for (const r of rows) {
+    for (const e of r.workout_exercises) {
+      const v = volumeOf(e.workout_sets);
+      if (v > 0 && !byExercise.has(e.exercise_id)) byExercise.set(e.exercise_id, v);
+    }
+  }
+  return { total, totalDate: sameDay?.started_at ?? null, byExercise };
 }

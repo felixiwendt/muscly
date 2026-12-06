@@ -13,8 +13,8 @@ const icon = (d: string) => (
 
 const items = [
   { href: "/", label: "Training", icon: icon("M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12") },
-  { href: "/plaene", label: "Pläne", icon: icon("M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01") },
   { href: "/fortschritt", label: "Fortschritt", icon: icon("M3 17l6-6 4 4 8-8M15 7h6v6") },
+  { href: "/plaene", label: "Pläne", icon: icon("M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01") },
   { href: "/uebungen", label: "Übungen", icon: icon("M4 5h16v14H4zM4 10h16M9 5v14") },
 ];
 

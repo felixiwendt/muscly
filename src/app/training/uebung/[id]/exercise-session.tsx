@@ -4,202 +4,155 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { ExerciseMeta, MuscleIcon } from "@/components/muscle-icon";
 import { Button, Card, ErrorBox, Loading, PageHeader, SectionTitle, Sheet, Stepper } from "@/components/ui";
-import { addSet, deleteSet, exerciseHistory, getWorkoutExercise, setExerciseDone, updateSet } from "@/lib/api";
-import { duration, kg, longDate } from "@/lib/format";
-import { hintFromNotes, warmupFromNotes } from "@/lib/notes";
-import type { WorkoutSet } from "@/lib/types";
+import {
+  addSet,
+  deleteSet,
+  exerciseHistory,
+  getExercise,
+  getWorkout,
+  getWorkoutExercise,
+  setExerciseDone,
+  updateExerciseNotes,
+  updateSet,
+  volumeOf,
+} from "@/lib/api";
+import { kg, longDate } from "@/lib/format";
+import { warmupFromNotes } from "@/lib/notes";
+import { groupSupersets } from "@/lib/supersets";
+import type { Exercise, LastSet, WorkoutExercise, WorkoutSet } from "@/lib/types";
 import { useData } from "@/lib/use-data";
-import { useNow } from "@/lib/use-now";
 
-type Phase = { weId: string; warmup: boolean; startedAt: string; step: "running" | "entry"; weight?: number };
-const KEY = "muscly.activeSet";
+type Item = {
+  we: WorkoutExercise & { workout_sets: WorkoutSet[] };
+  ex: Exercise;
+  last: LastSet[];
+  warmupWeight: number | null;
+};
 
-function readPhase(weId: string): Phase | null {
-  try {
-    const p = JSON.parse(localStorage.getItem(KEY) ?? "null") as Phase | null;
-    return p?.weId === weId ? p : null;
-  } catch {
-    return null;
-  }
-}
-
+/**
+ * Übung im Training. Sätze werden direkt eingetragen (kein Start/Stopp).
+ * Gehört die Übung zu einem Superset, stehen alle Übungen des Supersets untereinander.
+ */
 export function ExerciseSession() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { data, error, reload } = useData(async () => {
-    const we = await getWorkoutExercise(id);
-    const history = await exerciseHistory(we.exercise_id, we.workout_id);
-    we.workout_sets.sort((a, b) => a.set_number - b.set_number);
-    return { we, ...history };
+    const base = await getWorkoutExercise(id);
+    const workout = await getWorkout(base.workout_id);
+    const group = groupSupersets(workout.workout_exercises).find((g) => g.some((x) => x.id === id)) ?? [];
+    const items: Item[] = await Promise.all(
+      group.map(async (we) => {
+        const [ex, hist] = await Promise.all([
+          we.exercise_id === base.exercise_id ? base.exercises : getExercise(we.exercise_id),
+          exerciseHistory(we.exercise_id, we.workout_id),
+        ]);
+        return { we, ex, ...hist };
+      }),
+    );
+    return { workout, items };
   }, [id]);
-
-  const [phase, setPhaseState] = useState<Phase | null>(() => (typeof window === "undefined" ? null : readPhase(id)));
-  const [weight, setWeight] = useState(0);
-  const [reps, setReps] = useState(0);
-  const [warmupOverride, setWarmupOverride] = useState<number | null>(null);
-  const [editWarmup, setEditWarmup] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState<WorkoutSet | null>(null);
-  const now = useNow(1000);
-
-  function setPhase(p: Phase | null) {
-    if (p) localStorage.setItem(KEY, JSON.stringify(p));
-    else localStorage.removeItem(KEY);
-    setPhaseState(p);
-  }
 
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
-  const { we, last, warmupWeight } = data;
-  const ex = we.exercises;
-  const running = !we.workouts.ended_at;
-  const working = we.workout_sets.filter((s) => !s.is_warmup);
-  const warmups = we.workout_sets.filter((s) => s.is_warmup);
-  const warmupDone = warmups.length > 0;
-  const nextNo = working.length + 1;
-  const hint = hintFromNotes(ex.notes);
+  const { workout, items } = data;
+  const running = !workout.ended_at;
+  const superset = items.length > 1;
+  const back = running ? "/training" : `/training/verlauf/${workout.id}`;
+  const allDone = items.every((i) => i.we.completed_at);
 
-  // Zielgewichte: Aufwärmen wie zuletzt, Arbeitssätze wie heute bzw. beim letzten Mal.
-  const warmupTarget = warmupOverride ?? warmupWeight ?? warmupFromNotes(ex.notes);
-  const prev = working.at(-1);
-  const workTarget = prev ? Number(prev.weight_kg) : last.length ? Math.max(...last.map((s) => s.weight_kg)) : null;
-  const ref = last[working.length] ?? last.at(-1);
-  const suggestedReps = ref?.reps ?? prev?.reps ?? 8;
-
-  const nextIsWarmup = !warmupDone && working.length === 0;
-  const lastDone = we.workout_sets.at(-1);
-  const restMs = lastDone && !phase && now ? now - new Date(lastDone.completed_at).getTime() : null;
-
-  function start() {
-    setPhase({
-      weId: id,
-      warmup: nextIsWarmup,
-      startedAt: new Date().toISOString(),
-      step: "running",
-      weight: (nextIsWarmup ? warmupTarget : workTarget) ?? undefined,
-    });
-  }
-
-  async function finishRunning() {
-    if (!phase) return;
-    if (phase.warmup) {
-      setBusy(true);
-      await addSet({
-        workout_exercise_id: id,
-        set_number: warmups.length + 1,
-        is_warmup: true,
-        weight_kg: phase.weight ?? 0,
-        reps: 0,
-        started_at: phase.startedAt,
-      });
-      setPhase(null);
-      await reload();
-      setBusy(false);
-      return;
-    }
-    setWeight(workTarget ?? 0);
-    setReps(suggestedReps);
-    setPhase({ ...phase, step: "entry" });
-  }
-
-  async function saveSet() {
-    if (!phase) return;
-    setBusy(true);
-    await addSet({
-      workout_exercise_id: id,
-      set_number: working.length + 1,
-      is_warmup: false,
-      weight_kg: weight,
-      reps,
-      started_at: phase.startedAt,
-    });
-    setPhase(null);
-    await reload();
-    setBusy(false);
-  }
-
-  // ------------------------------------------------ Satz läuft
-  if (phase?.step === "running") {
-    return (
-      <div className="flex min-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-9rem)] flex-col">
-        <PageHeader kicker={ex.name} title={phase.warmup ? "Aufwärmen" : `Satz ${nextNo}`} />
-        <div className="flex flex-1 flex-col items-center justify-center gap-2">
-          {phase.weight !== undefined && (
-            <p className="font-mono text-6xl font-bold tabular-nums">
-              {kg(phase.weight)}
-              <span className="ml-1 text-2xl text-muted">kg</span>
-            </p>
-          )}
-          {hint && <p className="text-sm text-muted">{hint}</p>}
-          <p className="mt-4 font-mono text-2xl tabular-nums text-muted">{duration(now - new Date(phase.startedAt).getTime())}</p>
-        </div>
-        <Button size="lg" className="w-full" disabled={busy} onClick={finishRunning}>
-          {phase.warmup ? "Aufwärmen fertig" : "Fertig"}
-        </Button>
-        <Button variant="ghost" className="mt-2 w-full" onClick={() => setPhase(null)}>
-          Abbrechen
-        </Button>
-      </div>
-    );
-  }
-
-  // ------------------------------------------------ Werte eintragen
-  if (phase?.step === "entry") {
-    const changed = weight !== (workTarget ?? 0) || reps !== suggestedReps;
-    return (
-      <div>
-        <PageHeader kicker={ex.name} title={`Satz ${nextNo} geschafft`} />
-        <div className="flex flex-col gap-3">
-          <Stepper label="Gewicht" unit="kg" value={weight} onChange={setWeight} step={2.5} decimals weightSteps />
-          <Stepper label="Wiederholungen" value={reps} onChange={setReps} step={1} />
-        </div>
-        <Button size="lg" className="mt-6 w-full" disabled={busy} onClick={saveSet}>
-          {changed ? "Speichern" : "Passt so"}
-        </Button>
-        <Button variant="ghost" className="mt-2 w-full" onClick={() => setPhase({ ...phase, step: "running" })}>
-          Zurück zum Satz
-        </Button>
-      </div>
-    );
-  }
-
-  // ------------------------------------------------ Übersicht der Übung
   return (
     <div>
-      <PageHeader back={running ? "/training" : `/training/verlauf/${we.workout_id}`} title={ex.name} />
-      <div className="-mt-3 mb-5 flex items-center gap-2">
-        <MuscleIcon id={ex.muscle_group_id} size={22} />
-        <ExerciseMeta muscleId={ex.muscle_group_id} kind={ex.kind} />
+      {superset ? (
+        <PageHeader back={back} title="Superset" />
+      ) : (
+        <PageHeader back={back} title={items[0]?.ex.name ?? ""} />
+      )}
+      <div className="flex flex-col gap-8">
+        {items.map((it) => (
+          <ExercisePanel key={it.we.id} item={it} running={running} showName={superset} onChange={reload} />
+        ))}
       </div>
+      {running && !allDone && items.some((i) => i.we.workout_sets.some((s) => !s.is_warmup)) && (
+        <Button
+          variant="ghost"
+          className="mt-6 w-full"
+          onClick={async () => {
+            await Promise.all(items.map((i) => setExerciseDone(i.we.id, true)));
+            router.push("/training");
+          }}
+        >
+          {superset ? "Superset abschließen" : "Übung abschließen"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function ExercisePanel({
+  item,
+  running,
+  showName,
+  onChange,
+}: {
+  item: Item;
+  running: boolean;
+  showName: boolean;
+  onChange: () => Promise<void>;
+}) {
+  const { we, ex, last, warmupWeight } = item;
+  const working = we.workout_sets.filter((s) => !s.is_warmup).sort((a, b) => a.set_number - b.set_number);
+  const warmups = we.workout_sets.filter((s) => s.is_warmup);
+  const [skipWarmup, setSkipWarmup] = useState(false);
+  const [editing, setEditing] = useState<WorkoutSet | null>(null);
+  const nextIsWarmup = warmups.length === 0 && working.length === 0 && !skipWarmup;
+
+  const vol = volumeOf(we.workout_sets);
+  const lastVol = last.reduce((a, s) => a + s.weight_kg * s.reps, 0);
+
+  return (
+    <section>
+      {showName ? (
+        <div className="mb-3 flex items-center gap-3">
+          <MuscleIcon id={ex.muscle_group_id} size={36} />
+          <div>
+            <p className="text-lg font-semibold leading-tight">{ex.name}</p>
+            <ExerciseMeta muscleId={ex.muscle_group_id} kind={ex.kind} />
+          </div>
+        </div>
+      ) : (
+        <div className="-mt-3 mb-4 flex items-center gap-2">
+          <MuscleIcon id={ex.muscle_group_id} size={22} />
+          <ExerciseMeta muscleId={ex.muscle_group_id} kind={ex.kind} />
+        </div>
+      )}
+
+      <Notes exercise={ex} />
 
       {running && (
-        <Card className="divide-y divide-border">
-          <button
-            type="button"
-            onClick={() => setEditWarmup(true)}
-            className={`flex w-full items-center justify-between px-4 py-4 text-left ${warmupDone ? "opacity-50" : ""}`}
-          >
-            <span className="flex items-center gap-2 text-sm font-medium text-muted">
-              {warmupDone && <Check />}
-              Aufwärmen
-            </span>
-            <span className={`font-mono font-bold tabular-nums ${nextIsWarmup ? "text-3xl text-accent" : "text-2xl"}`}>
-              {warmupTarget !== null ? `${kg(warmupTarget)} kg` : "–"}
-            </span>
-          </button>
-          <div className="flex items-center justify-between px-4 py-4">
-            <span className="text-sm font-medium text-muted">Arbeitssätze</span>
-            <span className={`font-mono font-bold tabular-nums ${!nextIsWarmup ? "text-3xl text-accent" : "text-2xl"}`}>
-              {workTarget !== null ? `${kg(workTarget)} kg` : "frei"}
-            </span>
-          </div>
-          {hint && <p className="px-4 py-3 text-xs text-muted">{hint}</p>}
-        </Card>
+        <EntryCard
+          key={`${working.length}-${warmups.length}-${skipWarmup}`}
+          item={item}
+          nextIsWarmup={nextIsWarmup}
+          working={working}
+          warmupTarget={warmupWeight ?? warmupFromNotes(ex.notes)}
+          onSkipWarmup={() => setSkipWarmup(true)}
+          onSaved={onChange}
+        />
       )}
 
       {we.workout_sets.length > 0 && (
         <>
-          <SectionTitle>Heute</SectionTitle>
+          <SectionTitle
+            action={
+              vol > 0 && (
+                <span className="font-mono text-xs tabular-nums text-muted">
+                  {Math.round(vol)} kg{lastVol > 0 && ` / letztes Mal ${Math.round(lastVol)}`}
+                </span>
+              )
+            }
+          >
+            Heute
+          </SectionTitle>
           <Card className="divide-y divide-border">
             {warmups.map((s) => (
               <button key={s.id} type="button" onClick={() => setEditing(s)} className="flex w-full items-center justify-between px-4 py-3 text-left text-muted">
@@ -232,64 +185,103 @@ export function ExerciseSession() {
         <p className="text-sm text-muted">Noch keine Daten – das erste Mal.</p>
       )}
 
-      {running && (
-        <div className="mt-8 flex flex-col gap-2">
-          {restMs !== null && restMs < 15 * 60_000 && (
-            <p className="mb-2 text-center text-sm text-muted">
-              Pause <span className="font-mono font-semibold tabular-nums text-foreground">{duration(restMs)}</span>
-            </p>
-          )}
-          <Button size="lg" className="w-full" onClick={start}>
-            {nextIsWarmup ? "Aufwärmen starten" : `Satz ${nextNo} starten`}
-          </Button>
-          {working.length > 0 && !we.completed_at && (
-            <Button
-              variant="ghost"
-              className="w-full"
-              onClick={async () => {
-                await setExerciseDone(id, true);
-                router.push("/training");
-              }}
-            >
-              Übung abschließen
-            </Button>
-          )}
-        </div>
-      )}
-
-      {editing && <EditSet key={editing.id} set={editing} onClose={() => setEditing(null)} onSaved={reload} />}
-      {editWarmup && (
-        <WarmupSheet
-          value={warmupTarget ?? 0}
-          onClose={() => setEditWarmup(false)}
-          onSave={(v) => {
-            setWarmupOverride(v);
-            setEditWarmup(false);
-          }}
-        />
-      )}
-    </div>
+      {editing && <EditSet key={editing.id} set={editing} onClose={() => setEditing(null)} onSaved={onChange} />}
+    </section>
   );
 }
 
-function Check() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="3">
-      <path d="M5 12l5 5 9-10" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+/** Eingabe für den nächsten Satz, vorausgefüllt – meist reicht ein Tipp. */
+function EntryCard({
+  item,
+  nextIsWarmup,
+  working,
+  warmupTarget,
+  onSkipWarmup,
+  onSaved,
+}: {
+  item: Item;
+  nextIsWarmup: boolean;
+  working: WorkoutSet[];
+  warmupTarget: number | null;
+  onSkipWarmup: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const { we, last } = item;
+  const prev = working.at(-1);
+  const ref = last[working.length] ?? last.at(-1);
+  const [weight, setWeight] = useState<number>(
+    nextIsWarmup
+      ? (warmupTarget ?? 0)
+      : prev
+        ? Number(prev.weight_kg)
+        : last.length
+          ? Math.max(...last.map((s) => s.weight_kg))
+          : 0,
   );
-}
+  const [reps, setReps] = useState<number>(ref?.reps ?? prev?.reps ?? 8);
+  const [busy, setBusy] = useState(false);
+  const nextNo = working.length + 1;
 
-function WarmupSheet({ value, onClose, onSave }: { value: number; onClose: () => void; onSave: (v: number) => void }) {
-  const [v, setV] = useState(value);
+  async function save() {
+    setBusy(true);
+    await addSet({
+      workout_exercise_id: we.id,
+      set_number: nextIsWarmup ? we.workout_sets.filter((s) => s.is_warmup).length + 1 : nextNo,
+      is_warmup: nextIsWarmup,
+      weight_kg: weight,
+      reps: nextIsWarmup ? 0 : reps,
+      started_at: null,
+    });
+    await onSaved();
+    setBusy(false);
+  }
+
   return (
-    <Sheet open onClose={onClose} title="Aufwärmgewicht">
-      <div className="flex flex-col gap-3 pb-2">
-        <Stepper label="Gewicht" unit="kg" value={v} onChange={setV} step={2.5} decimals weightSteps />
-        <p className="text-xs text-muted">Wird beim nächsten Mal wieder vorgeschlagen.</p>
-        <Button onClick={() => onSave(v)}>Übernehmen</Button>
+    <Card className="mt-3 p-3">
+      <p className="mb-2 text-center text-sm font-semibold">
+        {nextIsWarmup ? "Aufwärmen" : `Satz ${nextNo}`}
+      </p>
+      <div className="flex flex-col gap-2">
+        <Stepper label="Gewicht" unit="kg" value={weight} onChange={setWeight} step={2.5} decimals weightSteps />
+        {!nextIsWarmup && <Stepper label="Wiederholungen" value={reps} onChange={setReps} step={1} />}
       </div>
-    </Sheet>
+      <Button size="lg" className="mt-3 w-full" disabled={busy} onClick={save}>
+        {nextIsWarmup ? "Aufwärmen eintragen" : `Satz ${nextNo} eintragen`}
+      </Button>
+      {nextIsWarmup && (
+        <button type="button" onClick={onSkipWarmup} className="mt-2 w-full py-1 text-xs text-muted">
+          Ohne Aufwärmen weiter
+        </button>
+      )}
+    </Card>
+  );
+}
+
+/** Notizen zur Übung, z.B. Sitzeinstellung oder "nächstes Mal mehr". Speichert beim Verlassen des Feldes. */
+function Notes({ exercise }: { exercise: Exercise }) {
+  const [value, setValue] = useState(exercise.notes ?? "");
+  const [saved, setSaved] = useState(exercise.notes ?? "");
+  const [open, setOpen] = useState(!!exercise.notes);
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="text-sm text-muted">
+        + Notiz
+      </button>
+    );
+  }
+  return (
+    <textarea
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={async () => {
+        if (value.trim() === saved.trim()) return;
+        await updateExerciseNotes(exercise.id, value);
+        setSaved(value);
+      }}
+      rows={Math.min(4, Math.max(1, value.split("\n").length))}
+      placeholder="Notiz, z.B. Sitz auf 5, nächste Woche mehr"
+      className="w-full resize-none rounded-xl border border-border bg-surface px-3 py-2 text-base text-foreground/90 outline-none placeholder:text-muted/60 focus:border-accent"
+    />
   );
 }
 

@@ -5,7 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { MuscleIcon } from "@/components/muscle-icon";
 import { Button, Card, ErrorBox, Loading, PageHeader, Sheet } from "@/components/ui";
-import { deleteWorkout, getWorkout, listExercises } from "@/lib/api";
+import { deleteWorkout, getWorkout, listExercises, previousVolumes, volumeOf } from "@/lib/api";
+import { Delta } from "@/components/delta";
 import { duration, kg, longDate } from "@/lib/format";
 import { useData } from "@/lib/use-data";
 
@@ -16,12 +17,13 @@ export function WorkoutSummary() {
   const [busy, setBusy] = useState(false);
   const { data, error } = useData(async () => {
     const [w, ex] = await Promise.all([getWorkout(id), listExercises()]);
-    return { w, ex: new Map(ex.map((e) => [e.id, e])) };
+    const prev = await previousVolumes(w);
+    return { w, prev, ex: new Map(ex.map((e) => [e.id, e])) };
   }, [id]);
 
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
-  const { w, ex } = data;
+  const { w, ex, prev } = data;
   const sets = w.workout_exercises.flatMap((e) => e.workout_sets).filter((s) => !s.is_warmup);
   const volume = sets.reduce((a, s) => a + Number(s.weight_kg) * s.reps, 0);
 
@@ -41,6 +43,8 @@ export function WorkoutSummary() {
           </Card>
         ))}
       </div>
+      <Rating w={w} prev={prev} volume={volume} />
+
       <div className="mt-5 flex flex-col gap-2">
         {w.workout_exercises.map((we) => {
           const e = ex.get(we.exercise_id);
@@ -55,6 +59,7 @@ export function WorkoutSummary() {
                     {ws.length ? ws.map((s) => `${kg(s.weight_kg)}×${s.reps}`).join("  ") : "keine Sätze"}
                   </p>
                 </div>
+                {ws.length > 0 && <Delta now={volumeOf(ws)} before={prev.byExercise.get(we.exercise_id)} className="text-xs" />}
               </Card>
             </Link>
           );
@@ -85,5 +90,38 @@ export function WorkoutSummary() {
         </div>
       </Sheet>
     </div>
+  );
+}
+
+/** Kurze Bewertung: Gesamtvolumen gegenüber dem letzten Training am selben Tag, und wie viele Übungen besser waren. */
+function Rating({
+  w,
+  prev,
+  volume,
+}: {
+  w: Awaited<ReturnType<typeof getWorkout>>;
+  prev: Awaited<ReturnType<typeof previousVolumes>>;
+  volume: number;
+}) {
+  const compared = w.workout_exercises
+    .map((we) => ({ now: volumeOf(we.workout_sets), before: prev.byExercise.get(we.exercise_id) }))
+    .filter((x) => x.now > 0 && x.before);
+  const better = compared.filter((x) => x.now > x.before!).length;
+  if (!prev.total && compared.length === 0) return null;
+  return (
+    <Card className="mt-2 p-4">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-muted">Im Vergleich zum letzten Mal</p>
+      {prev.total ? (
+        <p className="mt-1 text-lg font-semibold">
+          Volumen <Delta now={volume} before={prev.total} />
+        </p>
+      ) : null}
+      {compared.length > 0 && (
+        <p className="mt-1 text-sm text-muted">
+          {better} von {compared.length} Übungen mit mehr Volumen
+          {prev.totalDate && ` · verglichen mit ${longDate(prev.totalDate)}`}
+        </p>
+      )}
+    </Card>
   );
 }

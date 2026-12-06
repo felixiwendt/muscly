@@ -33,6 +33,7 @@ export type PlanDayExercise = {
   target_sets: number | null;
   target_reps_min: number | null;
   target_reps_max: number | null;
+  superset_with_prev: boolean;
 };
 
 export type Workout = {
@@ -49,6 +50,7 @@ export type WorkoutExercise = {
   exercise_id: string;
   position: number;
   completed_at: string | null;
+  superset_with_prev: boolean;
 };
 
 export type WorkoutSet = {
