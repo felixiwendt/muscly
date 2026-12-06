@@ -208,8 +208,9 @@ export async function removeWorkoutExercise(id: string) {
   must(await db().from("workout_exercises").delete().eq("id", id));
 }
 
-export async function updateExerciseNotes(id: string, notes: string) {
-  must(await db().from("exercises").update({ notes: notes.trim() || null }).eq("id", id));
+/** Eigene Trainingsnotiz (nicht exercises.notes, dort stehen Aufwärmgewicht usw.). */
+export async function updateTrainingNote(id: string, note: string) {
+  must(await db().from("exercises").update({ training_note: note.trim() || null }).eq("id", id));
 }
 
 export async function setExerciseDone(id: string, done: boolean) {

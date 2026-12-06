@@ -6,6 +6,7 @@ export type Exercise = {
   muscle_group_id: string;
   kind: ExerciseKind;
   notes: string | null;
+  training_note: string | null;
   archived_at: string | null;
   created_at: string;
 };
