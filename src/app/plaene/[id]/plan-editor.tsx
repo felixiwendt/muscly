@@ -99,22 +99,10 @@ export function PlanEditor() {
               </button>
             </div>
             <ul className="mt-2">
-              {day.plan_day_exercises.map((x, i) => {
+              {day.plan_day_exercises.map((x) => {
                 const ex = exById.get(x.exercise_id);
                 return (
-                  <li key={x.id} className={x.superset_with_prev || day.plan_day_exercises[i + 1]?.superset_with_prev ? "border-l-2 border-accent pl-2" : ""}>
-                    {i > 0 && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await updateDayExercise(x.id, { superset_with_prev: !x.superset_with_prev });
-                          await reload();
-                        }}
-                        className={`block py-0.5 text-[11px] ${x.superset_with_prev ? "text-accent" : "text-muted/40"}`}
-                      >
-                        {x.superset_with_prev ? "⇅ Superset · trennen" : "⇅ Superset"}
-                      </button>
-                    )}
+                  <li key={x.id}>
                     <button
                       type="button"
                       onClick={() => setEditing({ item: x, list: day.plan_day_exercises })}

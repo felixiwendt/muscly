@@ -127,7 +127,7 @@ export async function addDayExercise(dayId: string, exerciseId: string, position
 
 export async function updateDayExercise(
   id: string,
-  fields: Partial<Pick<PlanDayExercise, "target_sets" | "target_reps_min" | "target_reps_max" | "position" | "superset_with_prev">>,
+  fields: Partial<Pick<PlanDayExercise, "target_sets" | "target_reps_min" | "target_reps_max" | "position">>,
 ) {
   must(await db().from("plan_day_exercises").update(fields).eq("id", id));
 }
@@ -160,7 +160,6 @@ export async function startWorkout(day: PlanDay & { plan_day_exercises: PlanDayE
     workout_id: w.id,
     exercise_id: e.exercise_id,
     position: i,
-    superset_with_prev: i > 0 && e.superset_with_prev,
   }));
   if (rows.length) must(await db().from("workout_exercises").insert(rows));
   return w;
@@ -207,10 +206,6 @@ export async function addWorkoutExercise(workoutId: string, exerciseId: string, 
 
 export async function removeWorkoutExercise(id: string) {
   must(await db().from("workout_exercises").delete().eq("id", id));
-}
-
-export async function setWorkoutSuperset(id: string, withPrev: boolean) {
-  must(await db().from("workout_exercises").update({ superset_with_prev: withPrev }).eq("id", id));
 }
 
 export async function updateExerciseNotes(id: string, notes: string) {

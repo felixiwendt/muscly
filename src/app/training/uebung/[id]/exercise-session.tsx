@@ -18,7 +18,6 @@ import {
 } from "@/lib/api";
 import { kg, longDate } from "@/lib/format";
 import { warmupFromNotes } from "@/lib/notes";
-import { groupSupersets } from "@/lib/supersets";
 import type { Exercise, LastSet, WorkoutExercise, WorkoutSet } from "@/lib/types";
 import { useData } from "@/lib/use-data";
 
@@ -31,7 +30,7 @@ type Item = {
 
 /**
  * Übung im Training. Sätze werden direkt eingetragen (kein Start/Stopp).
- * Gehört die Übung zu einem Superset, stehen alle Übungen des Supersets untereinander.
+ * Zwischen Übungen kann man jederzeit wechseln und abwechselnd Sätze eintragen.
  */
 export function ExerciseSession() {
   const { id } = useParams<{ id: string }>();
@@ -39,7 +38,7 @@ export function ExerciseSession() {
   const { data, error, reload } = useData(async () => {
     const base = await getWorkoutExercise(id);
     const workout = await getWorkout(base.workout_id);
-    const group = groupSupersets(workout.workout_exercises).find((g) => g.some((x) => x.id === id)) ?? [];
+    const group = workout.workout_exercises.filter((x) => x.id === id);
     const items: Item[] = await Promise.all(
       group.map(async (we) => {
         const [ex, hist] = await Promise.all([
@@ -56,20 +55,15 @@ export function ExerciseSession() {
   if (!data) return <Loading />;
   const { workout, items } = data;
   const running = !workout.ended_at;
-  const superset = items.length > 1;
   const back = running ? "/training" : `/training/verlauf/${workout.id}`;
   const allDone = items.every((i) => i.we.completed_at);
 
   return (
     <div>
-      {superset ? (
-        <PageHeader back={back} title="Superset" />
-      ) : (
-        <PageHeader back={back} title={items[0]?.ex.name ?? ""} />
-      )}
+      <PageHeader back={back} title={items[0]?.ex.name ?? ""} />
       <div className="flex flex-col gap-8">
         {items.map((it) => (
-          <ExercisePanel key={it.we.id} item={it} running={running} showName={superset} onChange={reload} />
+          <ExercisePanel key={it.we.id} item={it} running={running} onChange={reload} />
         ))}
       </div>
       {running && !allDone && items.some((i) => i.we.workout_sets.some((s) => !s.is_warmup)) && (
@@ -81,7 +75,7 @@ export function ExerciseSession() {
             router.push("/training");
           }}
         >
-          {superset ? "Superset abschließen" : "Übung abschließen"}
+          Übung abschließen
         </Button>
       )}
     </div>
@@ -91,12 +85,10 @@ export function ExerciseSession() {
 function ExercisePanel({
   item,
   running,
-  showName,
   onChange,
 }: {
   item: Item;
   running: boolean;
-  showName: boolean;
   onChange: () => Promise<void>;
 }) {
   const { we, ex, last, warmupWeight } = item;
@@ -111,20 +103,10 @@ function ExercisePanel({
 
   return (
     <section>
-      {showName ? (
-        <div className="mb-3 flex items-center gap-3">
-          <MuscleIcon id={ex.muscle_group_id} size={36} />
-          <div>
-            <p className="text-lg font-semibold leading-tight">{ex.name}</p>
-            <ExerciseMeta muscleId={ex.muscle_group_id} kind={ex.kind} />
-          </div>
-        </div>
-      ) : (
-        <div className="-mt-3 mb-4 flex items-center gap-2">
-          <MuscleIcon id={ex.muscle_group_id} size={22} />
-          <ExerciseMeta muscleId={ex.muscle_group_id} kind={ex.kind} />
-        </div>
-      )}
+      <div className="-mt-3 mb-4 flex items-center gap-2">
+        <MuscleIcon id={ex.muscle_group_id} size={22} />
+        <ExerciseMeta muscleId={ex.muscle_group_id} kind={ex.kind} />
+      </div>
 
       <Notes exercise={ex} />
 
