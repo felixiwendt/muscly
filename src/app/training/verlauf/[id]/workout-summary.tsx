@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { MuscleIcon } from "@/components/muscle-icon";
 import { Button, Card, ErrorBox, Loading, PageHeader, Sheet } from "@/components/ui";
-import { deleteWorkout, getWorkout, listExercises, previousVolumes, volumeOf } from "@/lib/api";
+import { deleteWorkout, e1rmOf, getWorkout, listExercises, performanceChange, previousVolumes } from "@/lib/api";
 import { Delta } from "@/components/delta";
 import { duration, kg, longDate } from "@/lib/format";
 import { useData } from "@/lib/use-data";
@@ -59,7 +59,7 @@ export function WorkoutSummary() {
                     {ws.length ? ws.map((s) => `${kg(s.weight_kg)}×${s.reps}`).join("  ") : "keine Sätze"}
                   </p>
                 </div>
-                {ws.length > 0 && <Delta now={volumeOf(ws)} before={prev.byExercise.get(we.exercise_id)} className="text-xs" />}
+                {ws.length > 0 && <Delta now={e1rmOf(ws)} before={prev.e1rmByExercise.get(we.exercise_id)} className="text-xs" />}
               </Card>
             </Link>
           );
@@ -103,31 +103,41 @@ function Rating({
   prev: Awaited<ReturnType<typeof previousVolumes>>;
   volume: number;
 }) {
-  const compared = w.workout_exercises
-    .map((we) => ({ now: volumeOf(we.workout_sets), before: prev.byExercise.get(we.exercise_id) }))
-    .filter((x) => x.now > 0 && x.before);
-  const better = compared.filter((x) => x.now > x.before!).length;
-  if (!prev.total && compared.length === 0) {
+  const perf = performanceChange(w.workout_exercises, prev.e1rmByExercise);
+  if (!perf && !prev.total) {
     return (
       <Card className="mt-2 p-4 text-sm text-muted">
         Erstes Mal {w.name} – beim nächsten Mal siehst du hier den Vergleich.
       </Card>
     );
   }
+  const pct = perf ? Math.round(perf.pct * 10) / 10 : 0;
   return (
     <Card className="mt-2 p-4">
       <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-muted">Im Vergleich zum letzten {w.name}</p>
+      {perf && (
+        <>
+          <p className="mt-1 text-lg font-semibold">
+            Leistung{" "}
+            <span className={`font-mono tabular-nums ${pct > 0 ? "text-accent" : pct < 0 ? "text-red-400" : "text-muted"}`}>
+              {pct > 0 ? "▲ +" : pct < 0 ? "▼ " : "= "}
+              {pct.toLocaleString("de-DE")} %
+            </span>
+          </p>
+          <p className="mt-0.5 text-sm text-muted">
+            {perf.better} von {perf.compared} Übungen stärker
+          </p>
+        </>
+      )}
       {prev.total ? (
-        <p className="mt-1 text-lg font-semibold">
+        <p className="mt-2 text-xs text-muted">
           Volumen <Delta now={volume} before={prev.total} />
-        </p>
-      ) : null}
-      {compared.length > 0 && (
-        <p className="mt-1 text-sm text-muted">
-          {better} von {compared.length} Übungen mit mehr Volumen
           {prev.totalDate && ` · verglichen mit ${longDate(prev.totalDate)}`}
         </p>
-      )}
+      ) : null}
+      <p className="mt-2 text-[11px] leading-relaxed text-muted/70">
+        Leistung = geschätztes Maximalgewicht (1RM) des besten Satzes je Übung, Durchschnitt der Veränderung.
+      </p>
     </Card>
   );
 }

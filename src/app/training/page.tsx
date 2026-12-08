@@ -13,6 +13,7 @@ import {
   getRunningWorkout,
   getWorkout,
   listExercises,
+  performanceChange,
   previousVolumes,
   setExerciseDone,
   volumeOf,
@@ -58,6 +59,7 @@ export default function TrainingPage() {
   const items = workout.workout_exercises;
   const done = items.filter((i) => i.completed_at).length;
   const workingSets = items.flatMap((i) => i.workout_sets).filter((s) => !s.is_warmup);
+  const livePerf = prevVol ? performanceChange(items, prevVol.e1rmByExercise) : null;
 
   async function end(discard: boolean) {
     setBusy(true);
@@ -91,6 +93,18 @@ export default function TrainingPage() {
 
       {prevVol && (
         <p className="-mt-2 mb-4 text-xs text-muted">
+          {livePerf && (
+            <>
+              Leistung{" "}
+              <span
+                className={`font-mono tabular-nums ${livePerf.pct > 0.05 ? "text-accent" : livePerf.pct < -0.05 ? "text-red-400" : "text-foreground"}`}
+              >
+                {livePerf.pct > 0.05 ? "▲ +" : livePerf.pct < -0.05 ? "▼ " : "= "}
+                {(Math.round(livePerf.pct * 10) / 10).toLocaleString("de-DE")} %
+              </span>
+              {" · "}
+            </>
+          )}
           Volumen{" "}
           <span className="font-mono text-foreground tabular-nums">
             {Math.round(volumeOf(workingSets)).toLocaleString("de-DE")} kg

@@ -329,6 +329,29 @@ export function volumeOf(sets: { is_warmup: boolean; weight_kg: number | string;
 }
 
 /**
+ * Geschätztes 1RM (Epley: Gewicht × (1 + Wdh/30)) des besten Arbeitssatzes.
+ * Bewertet Gewicht und Wdh zusammen in einer Zahl.
+ */
+export function e1rmOf(sets: { is_warmup: boolean; weight_kg: number | string; reps: number }[]) {
+  return sets
+    .filter((s) => !s.is_warmup && s.reps > 0)
+    .reduce((best, s) => Math.max(best, Number(s.weight_kg) * (1 + s.reps / 30)), 0);
+}
+
+/** Durchschnittliche Veränderung des 1RM in Prozent über alle vergleichbaren Übungen. */
+export function performanceChange(
+  exercises: { exercise_id: string; workout_sets: { is_warmup: boolean; weight_kg: number | string; reps: number }[] }[],
+  before: Map<string, number>,
+) {
+  const pairs = exercises
+    .map((e) => ({ now: e1rmOf(e.workout_sets), prev: before.get(e.exercise_id) ?? 0 }))
+    .filter((p) => p.now > 0 && p.prev > 0);
+  if (!pairs.length) return null;
+  const avg = pairs.reduce((a, p) => a + (p.now - p.prev) / p.prev, 0) / pairs.length;
+  return { pct: avg * 100, better: pairs.filter((p) => p.now > p.prev + 0.05).length, compared: pairs.length };
+}
+
+/**
  * Vergleichswerte aus früheren Trainings: Volumen des letzten Trainings am selben
  * Trainingstag und je Übung das Volumen beim letzten Mal.
  */
@@ -352,9 +375,12 @@ export async function previousVolumes(w: Workout) {
   const sameDay = rows.find((r) => (w.plan_day_id && r.plan_day_id === w.plan_day_id) || r.name === w.name);
   const total = sameDay ? volumeOf(sameDay.workout_exercises.flatMap((e) => e.workout_sets)) : null;
   const byExercise = new Map<string, number>();
+  const e1rmByExercise = new Map<string, number>();
   for (const e of sameDay?.workout_exercises ?? []) {
     const v = volumeOf(e.workout_sets);
     if (v > 0) byExercise.set(e.exercise_id, (byExercise.get(e.exercise_id) ?? 0) + v);
+    const r = e1rmOf(e.workout_sets);
+    if (r > 0) e1rmByExercise.set(e.exercise_id, Math.max(e1rmByExercise.get(e.exercise_id) ?? 0, r));
   }
-  return { total, totalDate: sameDay?.started_at ?? null, byExercise };
+  return { total, totalDate: sameDay?.started_at ?? null, byExercise, e1rmByExercise };
 }
