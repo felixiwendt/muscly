@@ -107,10 +107,16 @@ function Rating({
     .map((we) => ({ now: volumeOf(we.workout_sets), before: prev.byExercise.get(we.exercise_id) }))
     .filter((x) => x.now > 0 && x.before);
   const better = compared.filter((x) => x.now > x.before!).length;
-  if (!prev.total && compared.length === 0) return null;
+  if (!prev.total && compared.length === 0) {
+    return (
+      <Card className="mt-2 p-4 text-sm text-muted">
+        Erstes Mal {w.name} – beim nächsten Mal siehst du hier den Vergleich.
+      </Card>
+    );
+  }
   return (
     <Card className="mt-2 p-4">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-muted">Im Vergleich zum letzten Mal</p>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-muted">Im Vergleich zum letzten {w.name}</p>
       {prev.total ? (
         <p className="mt-1 text-lg font-semibold">
           Volumen <Delta now={volume} before={prev.total} />

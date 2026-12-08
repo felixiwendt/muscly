@@ -348,14 +348,13 @@ export async function previousVolumes(w: Workout) {
     started_at: string;
     workout_exercises: { exercise_id: string; workout_sets: { is_warmup: boolean; weight_kg: number; reps: number }[] }[];
   }[];
-  const sameDay = rows.find((r) => (w.plan_day_id ? r.plan_day_id === w.plan_day_id : r.name === w.name));
+  // Nur mit dem letzten Training desselben Trainingstags vergleichen (Ganzkörper 1 mit Ganzkörper 1).
+  const sameDay = rows.find((r) => (w.plan_day_id && r.plan_day_id === w.plan_day_id) || r.name === w.name);
   const total = sameDay ? volumeOf(sameDay.workout_exercises.flatMap((e) => e.workout_sets)) : null;
   const byExercise = new Map<string, number>();
-  for (const r of rows) {
-    for (const e of r.workout_exercises) {
-      const v = volumeOf(e.workout_sets);
-      if (v > 0 && !byExercise.has(e.exercise_id)) byExercise.set(e.exercise_id, v);
-    }
+  for (const e of sameDay?.workout_exercises ?? []) {
+    const v = volumeOf(e.workout_sets);
+    if (v > 0) byExercise.set(e.exercise_id, (byExercise.get(e.exercise_id) ?? 0) + v);
   }
   return { total, totalDate: sameDay?.started_at ?? null, byExercise };
 }

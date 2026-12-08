@@ -95,7 +95,7 @@ export default function TrainingPage() {
           <span className="font-mono text-foreground tabular-nums">
             {Math.round(volumeOf(workingSets)).toLocaleString("de-DE")} kg
           </span>
-          {prevVol.total ? ` · letztes Mal ${Math.round(prevVol.total).toLocaleString("de-DE")} kg` : ""}
+          {prevVol.total ? ` · letztes ${workout.name} ${Math.round(prevVol.total).toLocaleString("de-DE")} kg` : ""}
         </p>
       )}
 
