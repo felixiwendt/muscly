@@ -51,7 +51,7 @@ export function LineChart({ title, points, unit, step = false }: { title: string
         </div>
         <div className="pb-1 text-right text-xs text-muted">
           <p>{cur?.label}</p>
-          {cur?.detail && <p className="font-mono tabular-nums text-foreground/80">{cur.detail}</p>}
+          {cur?.detail && <p className="whitespace-nowrap font-mono tabular-nums text-foreground/80">{cur.detail}</p>}
         </div>
       </div>
       <svg

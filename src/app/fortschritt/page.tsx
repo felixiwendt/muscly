@@ -50,7 +50,7 @@ export default function ProgressPage() {
                       <p className="truncate font-medium">{e.name}</p>
                       <p className="text-xs text-muted">zuletzt {longDate(last!.started_at)}</p>
                     </div>
-                    <Sparkline values={s.slice(-12).map((x) => x.top_weight_kg)} />
+                    <Sparkline values={s.slice(-12).map((x) => x.est_1rm_kg).filter((v) => v > 0)} />
                     <div className="w-16 text-right">
                       <p className="font-mono font-semibold tabular-nums">{kg(last!.top_weight_kg)} kg</p>
                       <p className={`font-mono text-xs tabular-nums ${delta > 0 ? "text-accent" : "text-muted"}`}>
@@ -68,7 +68,7 @@ export default function ProgressPage() {
   );
 }
 
-/** Mini-Verlauf des Arbeitsgewichts der letzten Trainings. */
+/** Mini-Verlauf der Leistung (geschätztes 1RM) der letzten Trainings. */
 function Sparkline({ values }: { values: number[] }) {
   if (values.length < 2) return <span className="w-12" />;
   const lo = Math.min(...values);

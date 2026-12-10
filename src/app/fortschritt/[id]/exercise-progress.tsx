@@ -38,7 +38,7 @@ export function ExerciseProgress() {
       return {
         label: shortDate(s.started_at),
         value: Math.round(score * 10) / 10,
-        detail: b ? `bester Satz ${kg(b.weight_kg)} kg × ${b.reps}` : "",
+        detail: b ? `${kg(b.weight_kg)}\u00a0kg\u00a0×\u00a0${b.reps}` : "",
       };
     })
     .filter((p) => p.value > 0);
