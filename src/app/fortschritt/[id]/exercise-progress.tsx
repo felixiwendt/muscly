@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { LineChart } from "@/components/line-chart";
 import { ExerciseMeta, MuscleIcon } from "@/components/muscle-icon";
 import { Card, Empty, ErrorBox, Loading, PageHeader, SectionTitle } from "@/components/ui";
-import { getExercise, sessionStats, workingSetsByWorkout } from "@/lib/api";
+import { e1rmOf, getExercise, sessionStats, workingSetsByWorkout } from "@/lib/api";
 import { kg, longDate, shortDate } from "@/lib/format";
 import { useData } from "@/lib/use-data";
 
@@ -24,6 +24,24 @@ export function ExerciseProgress() {
   const blockWeight = block[0]?.top_weight_kg;
   const repsAt = (workoutId: string, w: number) =>
     (sets.get(workoutId) ?? []).filter((s) => s.weight_kg === w).map((s) => s.reps);
+  const bestSet = (workoutId: string) =>
+    (sets.get(workoutId) ?? [])
+      .filter((s) => s.reps > 0)
+      .reduce<{ weight_kg: number; reps: number } | null>(
+        (b, s) => (!b || s.weight_kg * (1 + s.reps / 30) > b.weight_kg * (1 + b.reps / 30) ? s : b),
+        null,
+      );
+  const scores = stats
+    .map((s) => {
+      const score = e1rmOf((sets.get(s.workout_id) ?? []).map((x) => ({ ...x, is_warmup: false })));
+      const b = bestSet(s.workout_id);
+      return {
+        label: shortDate(s.started_at),
+        value: Math.round(score * 10) / 10,
+        detail: b ? `bester Satz ${kg(b.weight_kg)} kg × ${b.reps}` : "",
+      };
+    })
+    .filter((p) => p.value > 0);
 
   return (
     <div>
@@ -37,6 +55,14 @@ export function ExerciseProgress() {
         <Empty>Für diese Übung gibt es noch keine Sätze.</Empty>
       ) : (
         <div className="flex flex-col gap-4">
+          <Card className="p-4">
+            <LineChart title="Leistung (geschätztes 1RM)" unit="kg" points={scores} />
+            <p className="mt-3 text-xs leading-relaxed text-muted">
+              Score pro Training aus deinem besten Arbeitssatz: Gewicht × (1 + Wdh/30). Mehr Gewicht oder mehr Wiederholungen lassen
+              ihn steigen. Das ist derselbe Wert, mit dem die Leistung eines Trainings bewertet wird.
+            </p>
+          </Card>
+
           <Card className="p-4">
             <LineChart
               title={`Ø Wdh bei ${kg(blockWeight)} kg`}
