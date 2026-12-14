@@ -15,6 +15,7 @@ import {
   getPlan,
   listExercises,
   renameDay,
+  replaceDayExercise,
   swapPositions,
   updateDayExercise,
   updatePlan,
@@ -30,13 +31,20 @@ export function PlanEditor() {
     return { plan, exById: new Map(exercises.map((e) => [e.id, e])) };
   }, [id]);
   const [pickFor, setPickFor] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ item: PlanDayExercise; list: PlanDayExercise[] } | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [swapping, setSwapping] = useState<PlanDayExercise | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
   const { plan, exById } = data;
   const pickDay = plan.plan_days.find((d) => d.id === pickFor);
+  const editDay = plan.plan_days.find((d) => d.plan_day_exercises.some((x) => x.id === editingId));
+  const editing = editDay && {
+    item: editDay.plan_day_exercises.find((x) => x.id === editingId)!,
+    list: editDay.plan_day_exercises,
+  };
+  const swapDay = plan.plan_days.find((d) => d.id === swapping?.plan_day_id);
 
   return (
     <div>
@@ -105,7 +113,7 @@ export function PlanEditor() {
                   <li key={x.id}>
                     <button
                       type="button"
-                      onClick={() => setEditing({ item: x, list: day.plan_day_exercises })}
+                      onClick={() => setEditingId(x.id)}
                       className="flex w-full items-center gap-3 py-2 text-left"
                     >
                       <MuscleIcon id={ex?.muscle_group_id ?? "chest"} size={32} />
@@ -155,13 +163,31 @@ export function PlanEditor() {
         }}
       />
 
+      <ExercisePicker
+        open={!!swapping}
+        title={`${exById.get(swapping?.exercise_id ?? "")?.name ?? "Übung"} ersetzen durch`}
+        preferMuscle={exById.get(swapping?.exercise_id ?? "")?.muscle_group_id}
+        onClose={() => setSwapping(null)}
+        exclude={swapDay?.plan_day_exercises.map((x) => x.exercise_id)}
+        onPick={async (e) => {
+          if (!swapping) return;
+          await replaceDayExercise(swapping.id, e.id);
+          await reload();
+          setSwapping(null);
+        }}
+      />
+
       {editing && (
         <TargetSheet
           key={editing.item.id}
           editing={editing}
-          name={editing ? (exById.get(editing.item.exercise_id)?.name ?? "") : ""}
-          onClose={() => setEditing(null)}
+          name={exById.get(editing.item.exercise_id)?.name ?? ""}
+          onClose={() => setEditingId(null)}
           onChanged={reload}
+          onSwap={() => {
+            setSwapping(editing.item);
+            setEditingId(null);
+          }}
         />
       )}
 
@@ -199,11 +225,13 @@ function TargetSheet({
   name,
   onClose,
   onChanged,
+  onSwap,
 }: {
   editing: { item: PlanDayExercise; list: PlanDayExercise[] };
   name: string;
   onClose: () => void;
   onChanged: () => Promise<void>;
+  onSwap: () => void;
 }) {
   const [sets, setSets] = useState(editing.item.target_sets ?? 3);
   const [min, setMin] = useState(editing.item.target_reps_min ?? 8);
@@ -215,13 +243,26 @@ function TargetSheet({
     const other = list[idx + dir];
     if (!other) return;
     await swapPositions("plan_day_exercises", item, other);
-    await onChanged();
-    onClose();
+    await onChanged(); // Sheet bleibt offen, damit man mehrmals schieben kann
   }
 
   return (
     <Sheet open onClose={onClose} title={name}>
       <div className="flex flex-col gap-3 pb-2">
+        <Button variant="secondary" onClick={onSwap}>
+          ⇄ Übung austauschen
+        </Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" disabled={idx <= 0} onClick={() => move(-1)}>
+            ↑ Nach oben
+          </Button>
+          <Button variant="secondary" disabled={idx >= list.length - 1} onClick={() => move(1)}>
+            ↓ Nach unten
+          </Button>
+        </div>
+        <p className="text-center font-mono text-xs text-muted tabular-nums">
+          Position {idx + 1} von {list.length}
+        </p>
         <Stepper label="Sätze" value={sets} onChange={(v) => setSets(Math.min(20, Math.max(1, v)))} step={1} />
         <div className="grid grid-cols-2 gap-3">
           <Stepper compact label="Wdh von" value={min} onChange={(v) => setMin(Math.max(1, v))} step={1} />
@@ -241,14 +282,6 @@ function TargetSheet({
         >
           Speichern
         </Button>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" disabled={idx <= 0} onClick={() => move(-1)}>
-            ↑ Nach oben
-          </Button>
-          <Button variant="secondary" disabled={idx >= list.length - 1} onClick={() => move(1)}>
-            ↓ Nach unten
-          </Button>
-        </div>
         <Button
           variant="danger"
           onClick={async () => {

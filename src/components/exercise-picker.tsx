@@ -15,11 +15,16 @@ export function ExercisePicker({
   onClose,
   onPick,
   exclude = [],
+  title = "Übung hinzufügen",
+  preferMuscle,
 }: {
   open: boolean;
   onClose: () => void;
   onPick: (e: Exercise) => void | Promise<void>;
   exclude?: string[];
+  title?: string;
+  /** Diese Muskelgruppe zuerst zeigen (z. B. beim Austauschen). */
+  preferMuscle?: string;
 }) {
   const { data, reload } = useData(listExercises, [open]);
   const [q, setQ] = useState("");
@@ -29,10 +34,13 @@ export function ExercisePicker({
     const list = (data ?? []).filter(
       (e) => !exclude.includes(e.id) && e.name.toLowerCase().includes(q.trim().toLowerCase()),
     );
-    return MUSCLE_GROUPS.map((m) => ({ m, items: list.filter((e) => e.muscle_group_id === m.id) })).filter(
+    const order = preferMuscle
+      ? [...MUSCLE_GROUPS].sort((a, b) => Number(b.id === preferMuscle) - Number(a.id === preferMuscle))
+      : MUSCLE_GROUPS;
+    return order.map((m) => ({ m, items: list.filter((e) => e.muscle_group_id === m.id) })).filter(
       (g) => g.items.length,
     );
-  }, [data, q, exclude]);
+  }, [data, q, exclude, preferMuscle]);
 
   function close() {
     setCreating(false);
@@ -41,7 +49,7 @@ export function ExercisePicker({
   }
 
   return (
-    <Sheet open={open} onClose={close} title={creating ? "Neue Übung" : "Übung hinzufügen"}>
+    <Sheet open={open} onClose={close} title={creating ? "Neue Übung" : title}>
       {creating ? (
         <ExerciseForm
           initialName={q}

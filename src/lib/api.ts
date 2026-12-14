@@ -132,6 +132,11 @@ export async function updateDayExercise(
   must(await db().from("plan_day_exercises").update(fields).eq("id", id));
 }
 
+/** Übung an dieser Stelle im Plan gegen eine andere tauschen: Position und Satz-Vorgaben bleiben. */
+export async function replaceDayExercise(id: string, exerciseId: string) {
+  must(await db().from("plan_day_exercises").update({ exercise_id: exerciseId }).eq("id", id));
+}
+
 export async function deleteDayExercise(id: string) {
   must(await db().from("plan_day_exercises").delete().eq("id", id));
 }
