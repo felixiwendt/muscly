@@ -121,18 +121,11 @@ export async function addDayExercise(dayId: string, exerciseId: string, position
   must(
     await db()
       .from("plan_day_exercises")
-      .insert({ plan_day_id: dayId, exercise_id: exerciseId, position, target_sets: 3 }),
+      .insert({ plan_day_id: dayId, exercise_id: exerciseId, position }),
   );
 }
 
-export async function updateDayExercise(
-  id: string,
-  fields: Partial<Pick<PlanDayExercise, "target_sets" | "target_reps_min" | "target_reps_max" | "position">>,
-) {
-  must(await db().from("plan_day_exercises").update(fields).eq("id", id));
-}
-
-/** Übung an dieser Stelle im Plan gegen eine andere tauschen: Position und Satz-Vorgaben bleiben. */
+/** Übung an dieser Stelle im Plan gegen eine andere tauschen, die Position bleibt. */
 export async function replaceDayExercise(id: string, exerciseId: string) {
   must(await db().from("plan_day_exercises").update({ exercise_id: exerciseId }).eq("id", id));
 }

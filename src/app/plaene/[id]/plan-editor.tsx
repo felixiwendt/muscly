@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { ExercisePicker } from "@/components/exercise-picker";
 import { MuscleIcon } from "@/components/muscle-icon";
-import { Button, Card, ErrorBox, Loading, PageHeader, Sheet, Stepper } from "@/components/ui";
+import { Button, Card, ErrorBox, Loading, PageHeader, Sheet } from "@/components/ui";
 import {
   activatePlan,
   addDay,
@@ -17,7 +17,6 @@ import {
   renameDay,
   replaceDayExercise,
   swapPositions,
-  updateDayExercise,
   updatePlan,
 } from "@/lib/api";
 import type { PlanDayExercise } from "@/lib/types";
@@ -118,7 +117,6 @@ export function PlanEditor() {
                     >
                       <MuscleIcon id={ex?.muscle_group_id ?? "chest"} size={32} />
                       <span className="min-w-0 flex-1 truncate">{ex?.name ?? "–"}</span>
-                      <span className="font-mono text-sm tabular-nums text-muted">{targetLabel(x)}</span>
                     </button>
                   </li>
                 );
@@ -178,7 +176,7 @@ export function PlanEditor() {
       />
 
       {editing && (
-        <TargetSheet
+        <ExerciseSheet
           key={editing.item.id}
           editing={editing}
           name={exById.get(editing.item.exercise_id)?.name ?? ""}
@@ -210,17 +208,7 @@ export function PlanEditor() {
   );
 }
 
-function targetLabel(x: PlanDayExercise) {
-  if (!x.target_sets) return "";
-  const r = x.target_reps_min
-    ? x.target_reps_max && x.target_reps_max !== x.target_reps_min
-      ? `${x.target_reps_min}–${x.target_reps_max}`
-      : `${x.target_reps_min}`
-    : "";
-  return r ? `${x.target_sets}×${r}` : `${x.target_sets} Sätze`;
-}
-
-function TargetSheet({
+function ExerciseSheet({
   editing,
   name,
   onClose,
@@ -233,9 +221,6 @@ function TargetSheet({
   onChanged: () => Promise<void>;
   onSwap: () => void;
 }) {
-  const [sets, setSets] = useState(editing.item.target_sets ?? 3);
-  const [min, setMin] = useState(editing.item.target_reps_min ?? 8);
-  const [max, setMax] = useState(editing.item.target_reps_max ?? editing.item.target_reps_min ?? 12);
   const { item, list } = editing;
   const idx = list.findIndex((x) => x.id === item.id);
 
@@ -263,25 +248,6 @@ function TargetSheet({
         <p className="text-center font-mono text-xs text-muted tabular-nums">
           Position {idx + 1} von {list.length}
         </p>
-        <Stepper label="Sätze" value={sets} onChange={(v) => setSets(Math.min(20, Math.max(1, v)))} step={1} />
-        <div className="grid grid-cols-2 gap-3">
-          <Stepper compact label="Wdh von" value={min} onChange={(v) => setMin(Math.max(1, v))} step={1} />
-          <Stepper compact label="bis" value={max} onChange={(v) => setMax(Math.max(1, v))} step={1} />
-        </div>
-        <Button
-          className="mt-2"
-          onClick={async () => {
-            await updateDayExercise(item.id, {
-              target_sets: sets,
-              target_reps_min: Math.min(min, max),
-              target_reps_max: Math.max(min, max),
-            });
-            await onChanged();
-            onClose();
-          }}
-        >
-          Speichern
-        </Button>
         <Button
           variant="danger"
           onClick={async () => {
