@@ -13,6 +13,7 @@ import {
   getRunningWorkout,
   getWorkout,
   listExercises,
+  comparableVolume,
   performanceChange,
   previousVolumes,
   setExerciseDone,
@@ -60,6 +61,8 @@ export default function TrainingPage() {
   const done = items.filter((i) => i.completed_at).length;
   const workingSets = items.flatMap((i) => i.workout_sets).filter((s) => !s.is_warmup);
   const livePerf = prevVol ? performanceChange(items, prevVol.e1rmByExercise) : null;
+  // Vergleichsvolumen nur der Übungen, die auch beim letzten Mal dabei waren.
+  const prevSameEx = prevVol ? comparableVolume(items, prevVol.byExercise).before : 0;
 
   async function end(discard: boolean) {
     setBusy(true);
@@ -109,7 +112,7 @@ export default function TrainingPage() {
           <span className="font-mono text-foreground tabular-nums">
             {Math.round(volumeOf(workingSets)).toLocaleString("de-DE")} kg
           </span>
-          {prevVol.total ? ` · letztes ${workout.name} ${Math.round(prevVol.total).toLocaleString("de-DE")} kg` : ""}
+          {prevSameEx ? ` · letztes ${workout.name} ${Math.round(prevSameEx).toLocaleString("de-DE")} kg` : ""}
         </p>
       )}
 

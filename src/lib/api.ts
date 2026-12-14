@@ -352,8 +352,10 @@ export function performanceChange(
 }
 
 /**
- * Vergleichswerte aus früheren Trainings: Volumen des letzten Trainings am selben
- * Trainingstag und je Übung das Volumen beim letzten Mal.
+ * Vergleichswerte aus früheren Trainings. Grundsätzlich wird mit dem letzten Training
+ * desselben Trainingstags verglichen (Ganzkörper 1 mit Ganzkörper 1). Übungen, die dort
+ * nicht vorkamen (z. B. nach einer Planänderung), werden mit ihrem letzten Mal an einem
+ * anderen Tag verglichen (`fromOtherDay`).
  */
 export async function previousVolumes(w: Workout) {
   const rows = must(
@@ -363,7 +365,7 @@ export async function previousVolumes(w: Workout) {
       .lt("started_at", w.started_at)
       .not("ended_at", "is", null)
       .order("started_at", { ascending: false })
-      .limit(40),
+      .limit(60),
   ) as {
     id: string;
     name: string;
@@ -371,9 +373,8 @@ export async function previousVolumes(w: Workout) {
     started_at: string;
     workout_exercises: { exercise_id: string; workout_sets: { is_warmup: boolean; weight_kg: number; reps: number }[] }[];
   }[];
-  // Nur mit dem letzten Training desselben Trainingstags vergleichen (Ganzkörper 1 mit Ganzkörper 1).
   const sameDay = rows.find((r) => (w.plan_day_id && r.plan_day_id === w.plan_day_id) || r.name === w.name);
-  const total = sameDay ? volumeOf(sameDay.workout_exercises.flatMap((e) => e.workout_sets)) : null;
+  // Volumen je Übung beim letzten gleichen Trainingstag (für den Volumenvergleich über gemeinsame Übungen).
   const byExercise = new Map<string, number>();
   const e1rmByExercise = new Map<string, number>();
   for (const e of sameDay?.workout_exercises ?? []) {
@@ -382,5 +383,37 @@ export async function previousVolumes(w: Workout) {
     const r = e1rmOf(e.workout_sets);
     if (r > 0) e1rmByExercise.set(e.exercise_id, Math.max(e1rmByExercise.get(e.exercise_id) ?? 0, r));
   }
-  return { total, totalDate: sameDay?.started_at ?? null, byExercise, e1rmByExercise };
+  // Rückgriff: letztes Mal der Übung an einem beliebigen anderen Tag.
+  const fromOtherDay = new Map<string, { name: string; started_at: string }>();
+  for (const r of rows) {
+    if (r === sameDay) continue;
+    const best = new Map<string, number>();
+    for (const e of r.workout_exercises) {
+      const v = e1rmOf(e.workout_sets);
+      if (v > 0) best.set(e.exercise_id, Math.max(best.get(e.exercise_id) ?? 0, v));
+    }
+    for (const [id, v] of best) {
+      if (e1rmByExercise.has(id)) continue;
+      e1rmByExercise.set(id, v);
+      fromOtherDay.set(id, { name: r.name, started_at: r.started_at });
+    }
+  }
+  return { totalDate: sameDay?.started_at ?? null, byExercise, e1rmByExercise, fromOtherDay };
+}
+
+/**
+ * Volumenvergleich nur über Übungen, die in beiden Trainings vorkommen. So verfälschen
+ * hinzugefügte, gestrichene oder getauschte Übungen das Ergebnis nicht.
+ */
+export function comparableVolume(
+  exercises: { exercise_id: string; workout_sets: { is_warmup: boolean; weight_kg: number | string; reps: number }[] }[],
+  before: Map<string, number>,
+) {
+  const ids = new Set(exercises.map((e) => e.exercise_id));
+  let now = 0;
+  for (const e of exercises) if (before.has(e.exercise_id)) now += volumeOf(e.workout_sets);
+  let prev = 0;
+  for (const id of ids) prev += before.get(id) ?? 0;
+  const notCompared = [...ids].filter((id) => !before.has(id));
+  return { now, before: prev, notCompared };
 }

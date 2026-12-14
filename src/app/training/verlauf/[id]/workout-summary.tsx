@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { MuscleIcon } from "@/components/muscle-icon";
 import { Button, Card, ErrorBox, Loading, PageHeader, Sheet } from "@/components/ui";
-import { deleteWorkout, e1rmOf, getWorkout, listExercises, performanceChange, previousVolumes } from "@/lib/api";
+import { comparableVolume, deleteWorkout, e1rmOf, getWorkout, listExercises, performanceChange, previousVolumes } from "@/lib/api";
 import { Delta } from "@/components/delta";
 import { duration, kg, longDate } from "@/lib/format";
 import { useData } from "@/lib/use-data";
@@ -43,7 +43,7 @@ export function WorkoutSummary() {
           </Card>
         ))}
       </div>
-      <Rating w={w} prev={prev} volume={volume} />
+      <Rating w={w} prev={prev} names={ex} />
 
       <div className="mt-5 flex flex-col gap-2">
         {w.workout_exercises.map((we) => {
@@ -97,14 +97,21 @@ export function WorkoutSummary() {
 function Rating({
   w,
   prev,
-  volume,
+  names,
 }: {
   w: Awaited<ReturnType<typeof getWorkout>>;
   prev: Awaited<ReturnType<typeof previousVolumes>>;
-  volume: number;
+  names: Map<string, { name: string }>;
 }) {
   const perf = performanceChange(w.workout_exercises, prev.e1rmByExercise);
-  if (!perf && !prev.total) {
+  const vol = comparableVolume(w.workout_exercises, prev.byExercise);
+  const trained = w.workout_exercises.filter((e) => e1rmOf(e.workout_sets) > 0).map((e) => e.exercise_id);
+  const nameOf = (id: string) => names.get(id)?.name ?? "Übung";
+  // Übungen, die mit einem anderen Trainingstag verglichen wurden (z. B. nach Planänderung).
+  const otherDay = trained.filter((id) => prev.fromOtherDay.has(id));
+  // Übungen ohne jeden Vergleichswert (ganz neu).
+  const brandNew = trained.filter((id) => !prev.e1rmByExercise.has(id));
+  if (!perf && !vol.before) {
     return (
       <Card className="mt-2 p-4 text-sm text-muted">
         Erstes Mal {w.name} – beim nächsten Mal siehst du hier den Vergleich.
@@ -129,12 +136,26 @@ function Rating({
           </p>
         </>
       )}
-      {prev.total ? (
+      {vol.before ? (
         <p className="mt-2 text-xs text-muted">
-          Volumen <Delta now={volume} before={prev.total} />
+          Volumen <Delta now={vol.now} before={vol.before} />
           {prev.totalDate && ` · verglichen mit ${longDate(prev.totalDate)}`}
+          {vol.notCompared.length > 0 && " · nur gleiche Übungen"}
         </p>
       ) : null}
+      {otherDay.length > 0 && (
+        <p className="mt-2 text-xs text-muted">
+          {otherDay
+            .map((id) => {
+              const o = prev.fromOtherDay.get(id)!;
+              return `${nameOf(id)}: verglichen mit ${o.name} (${longDate(o.started_at)})`;
+            })
+            .join(" · ")}
+        </p>
+      )}
+      {brandNew.length > 0 && (
+        <p className="mt-2 text-xs text-muted">Neu, noch ohne Vergleich: {brandNew.map(nameOf).join(", ")}</p>
+      )}
       <p className="mt-2 text-[11px] leading-relaxed text-muted/70">
         Leistung = geschätztes Maximalgewicht (1RM) des besten Satzes je Übung, Durchschnitt der Veränderung.
       </p>
