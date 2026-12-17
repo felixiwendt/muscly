@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { MuscleIcon } from "@/components/muscle-icon";
 import { Button, Card, ErrorBox, Loading, PageHeader, Sheet } from "@/components/ui";
-import { comparableVolume, deleteWorkout, e1rmOf, getWorkout, listExercises, performanceChange, previousVolumes } from "@/lib/api";
+import { comparableVolume, deleteWorkout, e1rmOf, getWorkout, listExercises, performanceChange, previousVolumes, topWeightOf } from "@/lib/api";
 import { Delta } from "@/components/delta";
 import { duration, kg, longDate } from "@/lib/format";
 import { useData } from "@/lib/use-data";
@@ -59,7 +59,12 @@ export function WorkoutSummary() {
                     {ws.length ? ws.map((s) => `${kg(s.weight_kg)}×${s.reps}`).join("  ") : "keine Sätze"}
                   </p>
                 </div>
-                {ws.length > 0 && <Delta now={e1rmOf(ws)} before={prev.e1rmByExercise.get(we.exercise_id)} className="text-xs" />}
+                {ws.length > 0 && (
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <WeightChange now={topWeightOf(ws)} before={prev.lastTopWeight.get(we.exercise_id)} />
+                    <Delta now={e1rmOf(ws)} before={prev.e1rmByExercise.get(we.exercise_id)} className="text-xs" />
+                  </div>
+                )}
               </Card>
             </Link>
           );
@@ -160,5 +165,21 @@ function Rating({
         Leistung = geschätztes Maximalgewicht (1RM) des besten Satzes je Übung, Durchschnitt der Veränderung.
       </p>
     </Card>
+  );
+}
+
+/** Gewichtsänderung gegenüber dem letzten Mal dieser Übung (wie in der Fortschritt-Übersicht). */
+function WeightChange({ now, before }: { now: number; before: number | undefined }) {
+  if (!before || now <= 0) return null;
+  const d = Math.round((now - before) * 100) / 100;
+  if (d === 0) return null;
+  return (
+    <span
+      className={`rounded-full px-2 py-0.5 font-mono text-xs font-semibold tabular-nums ${
+        d > 0 ? "bg-accent/15 text-accent" : "text-muted"
+      }`}
+    >
+      {d > 0 ? `+${kg(d)} kg` : `${kg(d)} kg`}
+    </span>
   );
 }
