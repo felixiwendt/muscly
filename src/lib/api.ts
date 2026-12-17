@@ -336,6 +336,11 @@ export function e1rmOf(sets: { is_warmup: boolean; weight_kg: number | string; r
     .reduce((best, s) => Math.max(best, Number(s.weight_kg) * (1 + s.reps / 30)), 0);
 }
 
+/** Schwerstes Gewicht unter den Arbeitssätzen (wie top_weight_kg in exercise_session_stats). */
+export function topWeightOf(sets: { is_warmup: boolean; weight_kg: number | string; reps: number }[]) {
+  return sets.filter((s) => !s.is_warmup).reduce((top, s) => Math.max(top, Number(s.weight_kg)), 0);
+}
+
 /** Durchschnittliche Veränderung des 1RM in Prozent über alle vergleichbaren Übungen. */
 export function performanceChange(
   exercises: { exercise_id: string; workout_sets: { is_warmup: boolean; weight_kg: number | string; reps: number }[] }[],
@@ -404,7 +409,17 @@ function compareWithHistory(w: Pick<Workout, "name" | "plan_day_id">, rows: Hist
       fromOtherDay.set(id, { name: r.name, started_at: r.started_at });
     }
   }
-  return { totalDate: sameDay?.started_at ?? null, byExercise, e1rmByExercise, fromOtherDay };
+  // Schwerstes Arbeitsgewicht je Übung beim letzten Mal davor, egal an welchem Tag
+  // (für die Anzeige „Gewicht erhöht“ in der Trainingsansicht).
+  const lastTopWeight = new Map<string, number>();
+  for (const r of rows) {
+    for (const e of r.workout_exercises) {
+      if (lastTopWeight.has(e.exercise_id)) continue;
+      const top = topWeightOf(e.workout_sets);
+      if (top > 0) lastTopWeight.set(e.exercise_id, top);
+    }
+  }
+  return { totalDate: sameDay?.started_at ?? null, byExercise, e1rmByExercise, fromOtherDay, lastTopWeight };
 }
 
 /**

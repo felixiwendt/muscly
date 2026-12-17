@@ -20,9 +20,7 @@ export default function ProgressPage() {
   const rows = data.ex
     .map((e) => {
       const s = data.stats.filter((r) => r.exercise_id === e.id);
-      const last = s.at(-1);
-      const first = s[0];
-      return { e, s, last, delta: last && first ? last.top_weight_kg - first.top_weight_kg : 0 };
+      return { e, s, last: s.at(-1) };
     })
     .filter((r) => r.s.length > 0);
   const groups = MUSCLE_GROUPS.map((m) => ({
@@ -43,7 +41,7 @@ export default function ProgressPage() {
                 {m.name}
               </p>
               <Card className="divide-y divide-border">
-                {items.map(({ e, s, last, delta }) => (
+                {items.map(({ e, s, last }) => (
                   <Link key={e.id} href={`/fortschritt/${e.id}`} className="flex items-center gap-3 px-3 py-2.5">
                     <MuscleIcon id={e.muscle_group_id} size={36} />
                     <div className="min-w-0 flex-1">
@@ -53,9 +51,7 @@ export default function ProgressPage() {
                     <Sparkline values={s.slice(-12).map((x) => x.est_1rm_kg).filter((v) => v > 0)} />
                     <div className="w-16 text-right">
                       <p className="font-mono font-semibold tabular-nums">{kg(last!.top_weight_kg)} kg</p>
-                      <p className={`font-mono text-xs tabular-nums ${delta > 0 ? "text-accent" : "text-muted"}`}>
-                        {delta > 0 ? `+${kg(delta)} kg` : delta < 0 ? `${kg(delta)} kg` : `${s.length}×`}
-                      </p>
+                      <p className="font-mono text-xs tabular-nums text-muted">{s.length}×</p>
                     </div>
                   </Link>
                 ))}
