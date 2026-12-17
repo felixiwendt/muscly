@@ -196,6 +196,19 @@ export async function recentWorkouts(limit = 5): Promise<WorkoutFull[]> {
   ) as WorkoutFull[];
 }
 
+/** Alle abgeschlossenen Trainings eines Trainingstags (gleiche plan_day_id oder gleicher Name), neueste zuerst. */
+export async function workoutsOfDay(day: { id: string; name: string }): Promise<WorkoutFull[]> {
+  const name = day.name.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return must(
+    await db()
+      .from("workouts")
+      .select("*, workout_exercises(*, workout_sets(*))")
+      .not("ended_at", "is", null)
+      .or(`plan_day_id.eq.${day.id},name.eq."${name}"`)
+      .order("started_at", { ascending: false }),
+  ) as WorkoutFull[];
+}
+
 export async function addWorkoutExercise(workoutId: string, exerciseId: string, position: number) {
   must(
     await db().from("workout_exercises").insert({ workout_id: workoutId, exercise_id: exerciseId, position }),

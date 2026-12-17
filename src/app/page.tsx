@@ -6,7 +6,7 @@ import { useState } from "react";
 import { MuscleIcon } from "@/components/muscle-icon";
 import { TrainingCalendar } from "@/components/training-calendar";
 import { Button, Card, Chevron, Empty, ErrorBox, Loading, SectionTitle } from "@/components/ui";
-import { getRunningWorkout, listExercises, listPlans, recentWorkouts, startWorkout } from "@/lib/api";
+import { getRunningWorkout, listExercises, listPlans, recentWorkouts, startWorkout, workoutsOfDay } from "@/lib/api";
 import { duration, longDate } from "@/lib/format";
 import { useData } from "@/lib/use-data";
 import { useNow } from "@/lib/use-now";
@@ -23,6 +23,13 @@ export default function Home() {
     return { plan: plans.find((p) => p.is_active) ?? plans[0], running, recent, exercises };
   }, []);
   const [starting, setStarting] = useState<string | null>(null);
+  // Filter "Letzte Trainings" nach Trainingstag: null = wie bisher die letzten 5.
+  const [dayFilter, setDayFilter] = useState<string | null>(null);
+  const filterDay = data?.plan?.plan_days.find((d) => d.id === dayFilter);
+  const filtered = useData(
+    async () => (filterDay ? { dayId: filterDay.id, list: await workoutsOfDay(filterDay) } : null),
+    [filterDay?.id],
+  );
   const now = useNow(data?.running ? 1000 : 0);
 
   if (error) return <ErrorBox error={error} />;
@@ -117,24 +124,51 @@ export default function Home() {
 
       {recent.length > 0 && (
         <>
-          <SectionTitle>Letzte Trainings</SectionTitle>
-          <Card className="divide-y divide-border">
-            {recent.map((w) => {
-              const sets = w.workout_exercises.flatMap((e) => e.workout_sets).filter((s) => !s.is_warmup);
-              const mins = w.ended_at ? Math.round((+new Date(w.ended_at) - +new Date(w.started_at)) / 60000) : 0;
-              return (
-                <Link key={w.id} href={`/training/verlauf/${w.id}`} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div>
-                    <p className="font-medium">{w.name}</p>
-                    <p className="text-xs text-muted">
-                      {longDate(w.started_at)} · {mins} min · {sets.length} Sätze
-                    </p>
-                  </div>
-                  <Chevron />
-                </Link>
-              );
-            })}
-          </Card>
+          <SectionTitle>{filterDay ? `Alle Trainings · ${filterDay.name}` : "Letzte Trainings"}</SectionTitle>
+          {plan && plan.plan_days.length > 1 && (
+            <div className="-mx-5 mb-3 flex gap-2 overflow-x-auto px-5 pb-1">
+              {[null, ...plan.plan_days.map((d) => d.id)].map((id) => {
+                const on = id === dayFilter;
+                return (
+                  <button
+                    key={id ?? "alle"}
+                    type="button"
+                    onClick={() => setDayFilter(id)}
+                    className={`h-9 shrink-0 rounded-full border px-3 text-sm transition ${
+                      on ? "border-accent bg-accent/15 text-accent" : "border-border text-foreground"
+                    }`}
+                  >
+                    {id ? plan.plan_days.find((d) => d.id === id)?.name : "Alle"}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {filtered.error ? (
+            <ErrorBox error={filtered.error} />
+          ) : filterDay && filtered.data?.dayId !== filterDay.id ? (
+            <div className="h-32 animate-pulse rounded-2xl bg-surface" />
+          ) : filterDay && filtered.data?.list.length === 0 ? (
+            <Empty>Noch kein Training an diesem Tag.</Empty>
+          ) : (
+            <Card className="divide-y divide-border">
+              {(filterDay && filtered.data ? filtered.data.list : recent).map((w) => {
+                const sets = w.workout_exercises.flatMap((e) => e.workout_sets).filter((s) => !s.is_warmup);
+                const mins = w.ended_at ? Math.round((+new Date(w.ended_at) - +new Date(w.started_at)) / 60000) : 0;
+                return (
+                  <Link key={w.id} href={`/training/verlauf/${w.id}`} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div>
+                      <p className="font-medium">{w.name}</p>
+                      <p className="text-xs text-muted">
+                        {longDate(w.started_at)} · {mins} min · {sets.length} Sätze
+                      </p>
+                    </div>
+                    <Chevron />
+                  </Link>
+                );
+              })}
+            </Card>
+          )}
         </>
       )}
     </div>
