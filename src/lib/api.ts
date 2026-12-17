@@ -356,21 +356,29 @@ export function performanceChange(
  * anderen Tag verglichen (`fromOtherDay`).
  */
 export async function previousVolumes(w: Workout) {
-  const rows = must(
-    await db()
-      .from("workouts")
-      .select("id, name, plan_day_id, started_at, workout_exercises(exercise_id, workout_sets(is_warmup, weight_kg, reps))")
-      .lt("started_at", w.started_at)
-      .not("ended_at", "is", null)
-      .order("started_at", { ascending: false })
-      .limit(60),
-  ) as {
-    id: string;
-    name: string;
-    plan_day_id: string | null;
-    started_at: string;
-    workout_exercises: { exercise_id: string; workout_sets: { is_warmup: boolean; weight_kg: number; reps: number }[] }[];
-  }[];
+  return compareWithHistory(w, await finishedWorkoutsForComparison({ before: w.started_at, limit: 60 }));
+}
+
+type HistoryRow = {
+  id: string;
+  name: string;
+  plan_day_id: string | null;
+  started_at: string;
+  workout_exercises: { exercise_id: string; workout_sets: { is_warmup: boolean; weight_kg: number; reps: number }[] }[];
+};
+
+/** Abgeschlossene Trainings (neueste zuerst), schlank geladen für Vergleiche. */
+async function finishedWorkoutsForComparison({ before, limit }: { before?: string; limit: number }) {
+  let q = db()
+    .from("workouts")
+    .select("id, name, plan_day_id, started_at, workout_exercises(exercise_id, workout_sets(is_warmup, weight_kg, reps))")
+    .not("ended_at", "is", null);
+  if (before) q = q.lt("started_at", before);
+  return must(await q.order("started_at", { ascending: false }).limit(limit)) as HistoryRow[];
+}
+
+/** Vergleichswerte für `w` aus `rows` (frühere Trainings, neueste zuerst). */
+function compareWithHistory(w: Pick<Workout, "name" | "plan_day_id">, rows: HistoryRow[]) {
   const sameDay = rows.find((r) => (w.plan_day_id && r.plan_day_id === w.plan_day_id) || r.name === w.name);
   // Volumen je Übung beim letzten gleichen Trainingstag (für den Volumenvergleich über gemeinsame Übungen).
   const byExercise = new Map<string, number>();
@@ -397,6 +405,23 @@ export async function previousVolumes(w: Workout) {
     }
   }
   return { totalDate: sameDay?.started_at ?? null, byExercise, e1rmByExercise, fromOtherDay };
+}
+
+/**
+ * Leistungs-%-Veränderung (wie oben in der Bewertung eines Trainings) für mehrere Trainings
+ * auf einmal, mit nur einer Abfrage. Gibt je Training-ID die gerundete Prozentzahl zurück,
+ * oder null, wenn es nichts zu vergleichen gibt.
+ */
+export async function performanceByWorkout(workouts: WorkoutFull[]) {
+  const result = new Map<string, number | null>();
+  if (!workouts.length) return result;
+  const all = await finishedWorkoutsForComparison({ limit: 1000 });
+  for (const w of workouts) {
+    const earlier = all.filter((r) => r.started_at < w.started_at).slice(0, 60);
+    const perf = performanceChange(w.workout_exercises, compareWithHistory(w, earlier).e1rmByExercise);
+    result.set(w.id, perf ? Math.round(perf.pct * 10) / 10 : null);
+  }
+  return result;
 }
 
 /**
