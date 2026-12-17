@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { MuscleIcon } from "@/components/muscle-icon";
+import { PerformanceBadge } from "@/components/performance-badge";
 import { TrainingCalendar } from "@/components/training-calendar";
 import { Button, Card, Chevron, Empty, ErrorBox, Loading, SectionTitle } from "@/components/ui";
-import { getRunningWorkout, listExercises, listPlans, recentWorkouts, startWorkout, workoutsOfDay } from "@/lib/api";
+import { getRunningWorkout, listExercises, listPlans, performanceByWorkout, recentWorkouts, startWorkout, workoutsOfDay } from "@/lib/api";
 import { duration, longDate } from "@/lib/format";
 import { useData } from "@/lib/use-data";
 import { useNow } from "@/lib/use-now";
@@ -20,21 +21,26 @@ export default function Home() {
       recentWorkouts(5),
       listExercises(),
     ]);
-    return { plan: plans.find((p) => p.is_active) ?? plans[0], running, recent, exercises };
+    const perf = await performanceByWorkout(recent);
+    return { plan: plans.find((p) => p.is_active) ?? plans[0], running, recent, exercises, perf };
   }, []);
   const [starting, setStarting] = useState<string | null>(null);
   // Filter "Letzte Trainings" nach Trainingstag: null = wie bisher die letzten 5.
   const [dayFilter, setDayFilter] = useState<string | null>(null);
   const filterDay = data?.plan?.plan_days.find((d) => d.id === dayFilter);
   const filtered = useData(
-    async () => (filterDay ? { dayId: filterDay.id, list: await workoutsOfDay(filterDay) } : null),
+    async () => {
+      if (!filterDay) return null;
+      const list = await workoutsOfDay(filterDay);
+      return { dayId: filterDay.id, list, perf: await performanceByWorkout(list) };
+    },
     [filterDay?.id],
   );
   const now = useNow(data?.running ? 1000 : 0);
 
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
-  const { plan, running, recent, exercises } = data;
+  const { plan, running, recent, exercises, perf } = data;
   const exById = new Map(exercises.map((e) => [e.id, e]));
 
   return (
@@ -163,7 +169,10 @@ export default function Home() {
                         {longDate(w.started_at)} · {mins} min · {sets.length} Sätze
                       </p>
                     </div>
-                    <Chevron />
+                    <div className="flex items-center gap-2">
+                      <PerformanceBadge pct={(filterDay && filtered.data ? filtered.data.perf : perf).get(w.id)} />
+                      <Chevron />
+                    </div>
                   </Link>
                 );
               })}
